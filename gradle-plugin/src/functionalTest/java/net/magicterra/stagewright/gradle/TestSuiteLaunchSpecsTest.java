@@ -101,6 +101,60 @@ class TestSuiteLaunchSpecsTest {
     }
 
     @Test
+    void aLoomRunGetsItsOwnClasspathNotTheOneAnEarlierRunLeftInItsArgumentFile() throws Exception {
+        Files.writeString(dir.resolve("settings.gradle"), "rootProject.name = 'consumer'\n");
+        // Loom 1.19's shape: an absolute run directory, and a classpath argument file written only as the task runs.
+        Files.writeString(dir.resolve("build.gradle"), """
+                plugins {
+                    id 'java'
+                    id 'net.magicterra.stagewright'
+                }
+
+                abstract class LoomLikeRun extends JavaExec {
+                    @Internal abstract DirectoryProperty getInternalRunDir()
+                    @Internal abstract MapProperty<String, Object> getInternalEnvironmentVars()
+                    @Internal abstract Property<String> getProjectDir()
+                    @Internal abstract Property<Boolean> getUseArgFile()
+                    @Internal abstract Property<String> getArgFilePath()
+                }
+
+                def argFile = file('build/loom-cache/argFiles/runServer')
+                tasks.register('runServer', LoomLikeRun) {
+                    classpath = files('server.jar')
+                    mainClass = 'Server'
+                    internalRunDir = file('run-server')
+                    projectDir = project.projectDir.absolutePath
+                    useArgFile = true
+                    argFilePath = argFile.absolutePath
+                    jvmArgs '@' + argFile.absolutePath
+                }
+                stagewright {
+                    topologies { dedicated { runTask = 'runServer' } }
+                    tests { fabric {
+                        classes.from(files('classes'))
+                        topologies.put('dedicatedServer', 'dedicated')
+                    } }
+                }
+                """);
+        Path stale = dir.resolve("build/loom-cache/argFiles/runServer");
+        Files.createDirectories(stale.getParent());
+        Files.writeString(stale, "-classpath\nstale.jar");
+
+        runner("stagewrightLaunchSpecsFabric").build();
+
+        JsonObject primary = JsonObject.readFrom(
+                        Files.readString(dir.resolve("build/stagewright/launches/fabric/dedicatedServer.json")))
+                .get("primary")
+                .asObject();
+        assertEquals(dir.resolve("run-server").toString(), primary.getString("workingDirectory", null));
+        String jvmArgs = primary.get("jvmArgs").toString();
+        assertFalse(jvmArgs.contains(stale.toString()), "the leftover argument file is not read: " + jvmArgs);
+        Path own = dir.resolve("build/stagewright/launch/stagewrightLaunchFabricDedicatedServerPrimary.classpath");
+        assertTrue(jvmArgs.contains("@" + own), jvmArgs);
+        assertTrue(Files.readString(own).contains("server.jar"), Files.readString(own));
+    }
+
+    @Test
     void theJvmArgsPropertyReachesThePrimaryAndTheCompanionAfterTheirOwnArguments() throws Exception {
         consumer("classes.from(files('classes'))\n" + "topologies.put('dedicatedServerWithClient', 'withClient')");
 

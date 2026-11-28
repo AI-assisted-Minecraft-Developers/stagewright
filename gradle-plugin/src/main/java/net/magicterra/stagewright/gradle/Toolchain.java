@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.file.FileCollection;
+import org.gradle.api.file.FileSystemLocation;
 import org.gradle.api.provider.MapProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.provider.Provider;
@@ -44,6 +45,14 @@ interface Toolchain {
 
     /** Where the loader runs the game, or null when it does not say. */
     WorkingDirectory workingDirectory(JavaExec run);
+
+    /**
+     * The argument file the loader writes the classpath into only as its run task executes, or null. A launch built
+     * from outside that task reads whatever an earlier run left there, so it writes its own classpath instead.
+     */
+    default String classpathWrittenAtExecution(JavaExec run) {
+        return null;
+    }
 
     /** ModDevGradle: a staged classpath, an environment property, a game directory. */
     final class ModDevGradle implements Toolchain {
@@ -109,6 +118,16 @@ interface Toolchain {
             return Members.read(run, "getInternalRunDir") instanceof Property<?> runDir
                             && Members.read(run, "getProjectDir") instanceof Property<?> projectDir
                     ? new WorkingDirectory(null, runDir, projectDir)
+                    : null;
+        }
+
+        @Override
+        public String classpathWrittenAtExecution(JavaExec run) {
+            return Members.read(run, "getUseArgFile") instanceof Property<?> use
+                            && Boolean.TRUE.equals(use.getOrNull())
+                            && Members.read(run, "getArgFilePath") instanceof Property<?> path
+                            && path.isPresent()
+                    ? String.valueOf(path.get())
                     : null;
         }
     }
@@ -207,10 +226,19 @@ interface Toolchain {
             if (gameDirectory != null && gameDirectory.isPresent()) {
                 return gameDirectory.get().getAsFile();
             }
-            if (runDir != null && projectDir != null && runDir.isPresent() && projectDir.isPresent()) {
-                return new File(String.valueOf(projectDir.get()), String.valueOf(runDir.get()));
+            if (runDir == null || !runDir.isPresent()) {
+                return null;
             }
-            return null;
+            // A newer loom holds the run directory as a directory, an older one as a path under the project.
+            Object dir = runDir.get();
+            File file =
+                    dir instanceof FileSystemLocation location ? location.getAsFile() : new File(String.valueOf(dir));
+            if (file.isAbsolute()) {
+                return file;
+            }
+            return projectDir != null && projectDir.isPresent()
+                    ? new File(String.valueOf(projectDir.get()), file.getPath())
+                    : null;
         }
     }
 }
