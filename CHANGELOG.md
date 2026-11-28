@@ -34,6 +34,21 @@ sees a difference:
 
 **Compiled**, and the JUnit suites of every module pass; no scene has run on 26.1 yet.
 
+### A Loom 1.19 run starts from its own classpath and run directory
+
+Loom 1.19 writes a run's classpath into an argument file only as its run task executes, and holds the run directory as
+an absolute directory. A launch read that file as the classpath, so it started whatever game an earlier run of the same
+task had left there, or failed where none had run; and it put the project directory in front of the run directory, so
+the game started in a directory that did not exist. The launch now leaves that argument file out and writes the run's
+classpath itself, and takes an absolute run directory as it is. **Green in the self-test suite**: WorldDriver's
+validation scripts start on Fabric 26.1.2 with a 1.21.1 argument file left in place.
+
+### The test engine reads Java 25 test classes
+
+It found tests by reading their class files with ASM 9.7.1, which refuses Java 25's, so a suite built for Minecraft
+26.1 failed in discovery with an `IllegalArgumentException` from `ClassReader`. It uses ASM 9.11.1 now. **Green in the
+self-test suite**: WorldDriver's validation scripts on NeoForge 26.1.2.
+
 ### The plugin works with Loom for a Minecraft without obfuscation
 
 Loom's remap-free plugin, the one for Minecraft 26.1 and later, refuses remap configurations, so applying the
