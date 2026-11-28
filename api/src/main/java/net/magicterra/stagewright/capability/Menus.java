@@ -54,8 +54,7 @@ public final class Menus {
     /** Swallows the packets a screen would have wanted: this menu was never announced to a client. */
     private static final ContainerSynchronizer SILENT = new ContainerSynchronizer() {
         @Override
-        public void sendInitialData(
-                AbstractContainerMenu menu, List<ItemStack> items, ItemStack carried, int[] data) {
+        public void sendInitialData(AbstractContainerMenu menu, List<ItemStack> items, ItemStack carried, int[] data) {
             // Silent by design: no client is listening for this menu.
         }
 

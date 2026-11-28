@@ -8,8 +8,8 @@ import java.lang.annotation.Target;
 import java.nio.file.Path;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 
@@ -58,8 +58,8 @@ public interface Plot {
     Plot structure(Identifier id, int x, int y, int z);
 
     /**
-     * {@link #structure(Identifier, int, int, int)} from a structure file, compressed NBT as a structure block
-     * saves it.
+     * {@link #structure(Identifier, int, int, int)} from a structure file, compressed NBT as a structure block saves
+     * it.
      */
     Plot structure(Path file, int x, int y, int z);
 

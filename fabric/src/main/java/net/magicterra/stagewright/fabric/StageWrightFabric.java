@@ -16,8 +16,7 @@ import net.minecraft.resources.Identifier;
 
 /** Fabric entry point: connects {@code StageWrightCommon}'s server hooks to Fabric's lifecycle events. */
 public final class StageWrightFabric implements ModInitializer {
-    private static final Identifier BEFORE_DRIVER =
-            Identifier.fromNamespaceAndPath("mc_testkit", "before_driver");
+    private static final Identifier BEFORE_DRIVER = Identifier.fromNamespaceAndPath("mc_testkit", "before_driver");
 
     @Override
     public void onInitialize() {
