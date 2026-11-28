@@ -37,8 +37,9 @@ dependencies {
     // The JUnit the game runs; the Test task that loads this engine brings its own launcher.
     implementation platform('org.junit:junit-bom:5.11.3')
     implementation 'org.junit.platform:junit-platform-engine'
-    // Reads test classes without loading them: their signatures name Minecraft, which is not here.
-    implementation 'org.ow2.asm:asm:9.7.1'
+    // Reads test classes without loading them: their signatures name Minecraft, which is not here. Reading a class
+    // file needs an ASM that knows its Java version.
+    implementation 'org.ow2.asm:asm:9.11.1'
     implementation "org.yaml:snakeyaml:${rootProject.snakeyamlVersion}"
     bundledRhino "dev.latvian.mods:rhino:${rootProject.rhinoVersion}"
 
