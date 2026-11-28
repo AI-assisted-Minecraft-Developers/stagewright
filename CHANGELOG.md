@@ -12,6 +12,28 @@ does not control, which is the only level that proves a claim about such code).
 
 ## 2026-11-29
 
+### StageWright runs on Minecraft 26.1.2
+
+The mods are built for Minecraft 26.1.2 on Java 25, and nothing is remapped any more: the plain and `dev` artifacts of
+api and common are the same jar, and the Fabric mod nests the JUnit Platform after Shadow writes it. Where a consumer
+sees a difference:
+
+- `Game.override` takes a 26.1 `GameRule<T>` and its value, one method where there were a boolean and an integer
+  overload; a call such as `game.override(GameRules.KEEP_INVENTORY, true)` compiles unchanged once the rule is named
+  by its 26.1 constant.
+- A scene's `gamerules` and a script's rule overrides name rules by their 26.1 ids, `keep_inventory` or
+  `minecraft:keep_inventory`; the camel-case names such as `keepInventory` are refused as unknown. `time.frozen`,
+  `weather.frozen` and `mobSpawning` set `advance_time`, `advance_weather` and `spawn_mobs`.
+- The time of day is the overworld clock's, and weather is the server's, which 26.1 keeps for every dimension.
+- A plot's chunks are held by one ticket type the plot does not save; 26.1 merges tickets of one type and level, and
+  no two plots share a chunk, so no plot's lease reads another's.
+- A recipe's ingredients are items without components, read from its placement information, and an ingredient whose
+  tag is empty is an empty cell rather than a barrier.
+- On NeoForge, a block's energy `canReceive` and `canExtract` try one unit without committing, since 26.1's energy
+  handlers have no such query: a full block cannot receive and an empty one cannot extract.
+
+**Compiled**, and the JUnit suites of every module pass; no scene has run on 26.1 yet.
+
 ### The plugin works with Loom for a Minecraft without obfuscation
 
 Loom's remap-free plugin, the one for Minecraft 26.1 and later, refuses remap configurations, so applying the
