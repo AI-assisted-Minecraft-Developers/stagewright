@@ -23,12 +23,12 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.gamerules.GameRule;
 import org.junit.jupiter.api.extension.ExtensionContext.Store.CloseableResource;
 
 /**
@@ -149,7 +149,7 @@ final class ScriptHandles {
             out.put("ref", npc.ref());
             out.put("pos", (Scripting.Function) a -> position(npc.blockPos()));
             out.put(DIMENSION, (Scripting.Function)
-                    a -> npc.dimension().location().toString());
+                    a -> npc.dimension().identifier().toString());
             out.put("moveTo", (Scripting.Function) a -> {
                 npc.moveTo(blockPos(arg(a, 0)));
                 return null;
@@ -306,7 +306,7 @@ final class ScriptHandles {
         out.put("size", position(new BlockPos(plot.size())));
         out.put("min", position(new BlockPos(plot.min())));
         out.put("max", position(new BlockPos(plot.max())));
-        out.put(DIMENSION, plot.dimension().location().toString());
+        out.put(DIMENSION, plot.dimension().identifier().toString());
         out.put("origin", position(plot.origin()));
         out.put("structure", (Scripting.Function) a -> {
             Identifier id = arg(a, 0) instanceof String s ? Identifier.tryParse(s) : null;
@@ -387,12 +387,13 @@ final class ScriptHandles {
         Map<String, Object> out = new LinkedHashMap<>();
         // As the server has them: the name in the game, and the UUID, an offline server's for that name.
         String[] profile = body.onServer(
-                p -> new String[] {p.getGameProfile().getName(), p.getUUID().toString()});
+                p -> new String[] {p.getGameProfile().name(), p.getUUID().toString()});
         out.put(NAME, profile[0]);
         out.put("uuid", profile[1]);
         out.put("ref", body.ref());
         out.put("pos", (Scripting.Function) a -> position(body.blockPos()));
-        out.put(DIMENSION, (Scripting.Function) a -> body.dimension().location().toString());
+        out.put(DIMENSION, (Scripting.Function)
+                a -> body.dimension().identifier().toString());
         // moveTo(pos) in the overworld, or moveTo(pos, dimension).
         out.put("moveTo", (Scripting.Function) a -> {
             body.moveTo(a.length > 1 ? dimension(a[1]) : Level.OVERWORLD, blockPos(arg(a, 0)));
@@ -550,31 +551,23 @@ final class ScriptHandles {
     }
 
     /** A game rule by id: one of the two keys is set, by whether it holds a boolean or a whole number. */
-    private record Rule(GameRules.Key<GameRules.BooleanValue> bool, GameRules.Key<GameRules.IntegerValue> integer) {}
+    private record Rule(GameRule<Boolean> bool, GameRule<Integer> integer) {}
 
+    /** By its short id ({@code keep_inventory}) or its full one ({@code minecraft:keep_inventory}). */
+    @SuppressWarnings("unchecked") // each cast follows the rule's own value class
     private static Rule rule(String id) {
-        Rule[] found = {null};
-        GameRules.visitGameRuleTypes(new GameRules.GameRuleTypeVisitor() {
-            @Override
-            public void visitBoolean(
-                    GameRules.Key<GameRules.BooleanValue> key, GameRules.Type<GameRules.BooleanValue> type) {
-                if (key.getId().equals(id)) {
-                    found[0] = new Rule(key, null);
-                }
+        for (GameRule<?> rule : BuiltInRegistries.GAME_RULE) {
+            if (!rule.id().equals(id) && !rule.getIdentifier().toString().equals(id)) {
+                continue;
             }
-
-            @Override
-            public void visitInteger(
-                    GameRules.Key<GameRules.IntegerValue> key, GameRules.Type<GameRules.IntegerValue> type) {
-                if (key.getId().equals(id)) {
-                    found[0] = new Rule(null, key);
-                }
+            if (rule.valueClass() == Boolean.class) {
+                return new Rule((GameRule<Boolean>) rule, null);
             }
-        });
-        if (found[0] == null) {
-            throw new IllegalArgumentException("no game rule '" + id + "'");
+            if (rule.valueClass() == Integer.class) {
+                return new Rule(null, (GameRule<Integer>) rule);
+            }
         }
-        return found[0];
+        throw new IllegalArgumentException("no game rule '" + id + "'");
     }
 
     private static int count(Map<?, ?> map, String key, int fallback) {

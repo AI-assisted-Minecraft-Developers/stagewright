@@ -7,9 +7,9 @@
     "client.AdvancementToastAccessor",
     "client.OptionsMixin",
     "client.SystemToastAccessor",
-    "client.ToastComponentAccessor",
+    "client.ToastManagerAccessor",
     "client.ToastInstanceAccessor",
-    "client.TutorialToastAccessor"
+    "client.TutorialToastMixin"
   ],
   "mixins": [
     "MinecraftServerStopMixin"

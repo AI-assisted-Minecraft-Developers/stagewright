@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import net.magicterra.stagewright.StageWrightCommon;
 import net.magicterra.stagewright.test.Game;
@@ -14,15 +13,18 @@ import net.magicterra.worlddriver.game.edit.BlockEdits;
 import net.magicterra.worlddriver.game.edit.RegionSnapshot;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
-import net.minecraft.resources.ResourceKey;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
+import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
@@ -52,8 +54,12 @@ final class PlotImpl implements Plot, ExtensionContext.Store.CloseableResource {
 
     private static final PlotLayout LAYOUT = new PlotLayout();
 
-    /** Loads a plot's chunks until the lease forces them, keyed by lease. */
-    private static final TicketType<Integer> TICKET = TicketType.create("stagewright_plot", Integer::compare);
+    /**
+     * Loads a plot's chunks until the lease forces them. Unregistered and not persisted, as the game's registry is
+     * frozen by then; one ticket per chunk is enough, since neighbouring plots never share a chunk.
+     */
+    private static final TicketType TICKET =
+            new TicketType(TicketType.NO_TIMEOUT, TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION);
 
     /** Distance 2 from full is the level {@code setChunkForced} gives: entity-ticking. */
     private static final int TICKET_DISTANCE = 2;
@@ -66,11 +72,10 @@ final class PlotImpl implements Plot, ExtensionContext.Store.CloseableResource {
 
     private static final String LIST_SEPARATOR = ", ";
 
-    private static final AtomicInteger LEASES = new AtomicInteger();
+    /** The data version the game assumes of a structure file that states none. */
+    private static final int STRUCTURE_DATA_VERSION_DEFAULT = 500;
 
     private final Game game;
-
-    private final int lease = LEASES.incrementAndGet();
 
     private final ResourceKey<Level> dimension;
 
@@ -109,7 +114,7 @@ final class PlotImpl implements Plot, ExtensionContext.Store.CloseableResource {
         }
         int floorY = game.onServer(server -> {
             ServerLevel level = GameImpl.level(server, dimension);
-            return PlotLayout.floorY(BASE_Y, level.getMinBuildHeight(), level.getMaxBuildHeight(), size.getY());
+            return PlotLayout.floorY(BASE_Y, level.getMinY(), level.getMaxY() + 1, size.getY());
         });
         int start = LAYOUT.lease(dimension, size.getX());
         PlotImpl plot = new PlotImpl(game, dimension, start, floorY, size, centered);
@@ -251,7 +256,19 @@ final class PlotImpl implements Plot, ExtensionContext.Store.CloseableResource {
                             + (Files.exists(file) ? e.getMessage() : "there is no such file"),
                     e);
         }
-        return place(server -> server.getStructureManager().readStructure(tag), file.toString(), x, y, z);
+        return place(server -> readStructure(server, tag), file.toString(), x, y, z);
+    }
+
+    /** What the structure manager does to a file it loads, which it no longer offers for a tag read elsewhere. */
+    private static StructureTemplate readStructure(MinecraftServer server, CompoundTag tag) {
+        StructureTemplate template = new StructureTemplate();
+        int version = NbtUtils.getDataVersion(tag, STRUCTURE_DATA_VERSION_DEFAULT);
+        template.load(
+                server.registryAccess()
+                        .lookupOrThrow(Registries.BLOCK)
+                        .filterFeatures(server.getWorldData().enabledFeatures()),
+                DataFixTypes.STRUCTURE.updateToCurrentVersion(server.getFixerUpper(), tag, version));
+        return template;
     }
 
     private Plot place(Function<MinecraftServer, StructureTemplate> template, String what, int x, int y, int z) {
@@ -271,7 +288,7 @@ final class PlotImpl implements Plot, ExtensionContext.Store.CloseableResource {
                     corner,
                     corner,
                     new StructurePlaceSettings(),
-                    level(server).random,
+                    level(server).getRandom(),
                     Block.UPDATE_CLIENTS);
         });
         return this;
@@ -279,7 +296,7 @@ final class PlotImpl implements Plot, ExtensionContext.Store.CloseableResource {
 
     @Override
     public String toString() {
-        return "Plot[" + size.getX() + "×" + size.getY() + "×" + size.getZ() + " in " + dimension.location() + " at "
+        return "Plot[" + size.getX() + "×" + size.getY() + "×" + size.getZ() + " in " + dimension.identifier() + " at "
                 + box.minX() + LIST_SEPARATOR + box.minY() + LIST_SEPARATOR + box.minZ() + "]";
     }
 
@@ -307,9 +324,9 @@ final class PlotImpl implements Plot, ExtensionContext.Store.CloseableResource {
             for (int cz = box.minZ() >> 4; cz <= box.maxZ() >> 4; cz++) {
                 ChunkPos pos = new ChunkPos(cx, cz);
                 if (load) {
-                    chunks.addRegionTicket(TICKET, pos, TICKET_DISTANCE, lease);
+                    chunks.addTicketWithRadius(TICKET, pos, TICKET_DISTANCE);
                 } else {
-                    chunks.removeRegionTicket(TICKET, pos, TICKET_DISTANCE, lease);
+                    chunks.removeTicketWithRadius(TICKET, pos, TICKET_DISTANCE);
                 }
             }
         }
@@ -372,7 +389,7 @@ final class PlotImpl implements Plot, ExtensionContext.Store.CloseableResource {
                 // Entity-ticking too, the level the ticket asks for: a chunk is loaded well before it gets there, by
                 // hundreds of ticks while several games share the processor, and a mob placed meanwhile stands still.
                 if (level.getChunkSource().getChunkNow(cx, cz) != null
-                        && level.areEntitiesLoaded(ChunkPos.asLong(cx, cz))
+                        && level.areEntitiesLoaded(ChunkPos.pack(cx, cz))
                         && level.isPositionEntityTicking(new ChunkPos(cx, cz).getWorldPosition())) {
                     ready++;
                 }

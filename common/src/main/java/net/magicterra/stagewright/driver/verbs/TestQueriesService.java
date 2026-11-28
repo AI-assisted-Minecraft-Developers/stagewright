@@ -44,8 +44,8 @@ import net.minecraft.core.HolderSet;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.PlayerAdvancements;
 import net.minecraft.server.level.ServerLevel;
@@ -112,8 +112,14 @@ final class TestQueriesService implements TestQueriesApi {
                     new LootContracts.Existence(lootTable(server, e.table()) != LootTable.EMPTY);
                 case LootContracts.Roll r -> roll(server, r);
                 case LootContracts.ListTables l -> {
-                    List<String> ids =
-                            listed(server.reloadableRegistries().getKeys(Registries.LOOT_TABLE), l.namespace());
+                    List<String> ids = listed(
+                            server.reloadableRegistries()
+                                    .lookup()
+                                    .lookupOrThrow(Registries.LOOT_TABLE)
+                                    .listElementIds()
+                                    .map(ResourceKey::identifier)
+                                    .toList(),
+                            l.namespace());
                     yield new LootContracts.TableList(ids.size(), cut(ids));
                 }
             };
@@ -256,7 +262,7 @@ final class TestQueriesService implements TestQueriesApi {
                     Registry<Structure> registry = structureRegistry(level);
                     List<String> out = new ArrayList<>();
                     for (Identifier id : registry.keySet()) {
-                        Structure structure = registry.get(id);
+                        Structure structure = registry.getValue(id);
                         if (structure == null) {
                             continue;
                         }
@@ -346,7 +352,7 @@ final class TestQueriesService implements TestQueriesApi {
     /** Expensive: it scans and generates chunks, so the milliseconds are reported found or not. */
     private static StructuresContracts.Located locate(ServerLevel level, StructuresContracts.Locate l) {
         Registry<Structure> registry = structureRegistry(level);
-        Structure structure = registry.get(structureId(l.id()));
+        Structure structure = registry.getValue(structureId(l.id()));
         if (structure == null) {
             throw ApiException.invalidParam(
                     "/id", ApiIssue.Code.INVALID_VALUE, "no structure is registered as " + l.id());
@@ -367,7 +373,7 @@ final class TestQueriesService implements TestQueriesApi {
     }
 
     private static Registry<Structure> structureRegistry(ServerLevel level) {
-        return level.registryAccess().registryOrThrow(Registries.STRUCTURE);
+        return level.registryAccess().lookupOrThrow(Registries.STRUCTURE);
     }
 
     private static Identifier structureId(String id) {
@@ -380,12 +386,12 @@ final class TestQueriesService implements TestQueriesApi {
 
     private static CompletionStage<ChunksReply> unload(ServerLevel level, BlockPosition pos, int within) {
         ChunkPos chunk = chunkOf(pos);
-        level.setChunkForced(chunk.x, chunk.z, false);
+        level.setChunkForced(chunk.x(), chunk.z(), false);
         int start = level.getServer().getTickCount();
         return ServerTicks.await(() -> !loaded(level, chunk), within)
                 .thenApply(done -> new Unloaded(
-                        chunk.x,
-                        chunk.z,
+                        chunk.x(),
+                        chunk.z(),
                         done,
                         level.getServer().getTickCount() - start,
                         done ? Optional.empty() : Optional.of(heldBy(level, chunk))));
@@ -393,22 +399,22 @@ final class TestQueriesService implements TestQueriesApi {
 
     private static CompletionStage<ChunksReply> reload(ServerLevel level, BlockPosition pos, int within) {
         ChunkPos chunk = chunkOf(pos);
-        level.setChunkForced(chunk.x, chunk.z, true);
+        level.setChunkForced(chunk.x(), chunk.z(), true);
         int start = level.getServer().getTickCount();
         return ServerTicks.await(
-                        () -> level.getChunkSource().hasChunk(chunk.x, chunk.z)
-                                && level.areEntitiesLoaded(chunk.toLong()),
+                        () -> level.getChunkSource().hasChunk(chunk.x(), chunk.z())
+                                && level.areEntitiesLoaded(chunk.pack()),
                         within)
                 .thenApply(done -> new Reloaded(
-                        chunk.x,
-                        chunk.z,
+                        chunk.x(),
+                        chunk.z(),
                         done,
                         level.getServer().getTickCount() - start,
                         done ? entitiesIn(level, chunk) : 0));
     }
 
     private static boolean loaded(ServerLevel level, ChunkPos chunk) {
-        return level.getChunkSource().hasChunk(chunk.x, chunk.z) || level.areEntitiesLoaded(chunk.toLong());
+        return level.getChunkSource().hasChunk(chunk.x(), chunk.z()) || level.areEntitiesLoaded(chunk.pack());
     }
 
     /** Why a chunk stayed: what the server has to say about it once the wait ran out. */
@@ -417,9 +423,10 @@ final class TestQueriesService implements TestQueriesApi {
                 .filter(p -> p.chunkPosition().getChessboardDistance(chunk)
                         <= level.getServer().getPlayerList().getViewDistance() + 1)
                 .count();
-        boolean forced = level.getForcedChunks().contains(chunk.toLong());
-        return "chunk " + (level.getChunkSource().hasChunk(chunk.x, chunk.z) ? "loaded" : "unloaded") + ", entities "
-                + (level.areEntitiesLoaded(chunk.toLong()) ? "loaded" : "unloaded") + "; " + players
+        boolean forced = level.getForceLoadedChunks().contains(chunk.pack());
+        return "chunk " + (level.getChunkSource().hasChunk(chunk.x(), chunk.z()) ? "loaded" : "unloaded")
+                + ", entities "
+                + (level.areEntitiesLoaded(chunk.pack()) ? "loaded" : "unloaded") + "; " + players
                 + " player(s) within view distance; " + (forced ? "still forced" : "not forced")
                 + "; spawn chunks and other tickets keep a chunk too";
     }
@@ -427,10 +434,10 @@ final class TestQueriesService implements TestQueriesApi {
     private static int entitiesIn(ServerLevel level, ChunkPos chunk) {
         AABB box = new AABB(
                 chunk.getMinBlockX(),
-                level.getMinBuildHeight(),
+                level.getMinY(),
                 chunk.getMinBlockZ(),
                 chunk.getMaxBlockX() + 1,
-                level.getMaxBuildHeight(),
+                level.getMaxY() + 1,
                 chunk.getMaxBlockZ() + 1);
         return level.getEntities((Entity) null, box, e -> true).size();
     }

@@ -14,9 +14,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
@@ -41,10 +41,10 @@ final class NpcImpl implements Npc {
         game.runOnServer(server -> {
             ServerLevel level = GameImpl.level(server, dimension);
             // As Entity: a script names its type by id, and only the spawned entity says whether it is a mob.
-            Entity spawned = type.spawn(level, feet, MobSpawnType.COMMAND);
+            Entity spawned = type.spawn(level, feet, EntitySpawnReason.COMMAND);
             if (spawned == null) {
                 throw new IllegalStateException("could not spawn a " + EntityType.getKey(type) + " at "
-                        + feet.toShortString() + " in " + dimension.location());
+                        + feet.toShortString() + " in " + dimension.identifier());
             }
             if (!(spawned instanceof Mob mob)) {
                 spawned.discard();

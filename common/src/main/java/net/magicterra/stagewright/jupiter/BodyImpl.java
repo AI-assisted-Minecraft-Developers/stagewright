@@ -2,6 +2,7 @@ package net.magicterra.stagewright.jupiter;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
@@ -64,11 +65,18 @@ class BodyImpl implements Body {
     @Override
     public Body moveTo(ResourceKey<Level> dimension, BlockPos feet) {
         runOnServer(player -> {
-            ServerLevel level = GameImpl.level(player.server, dimension);
+            ServerLevel level = GameImpl.level(player.level().getServer(), dimension);
             player.setDeltaMovement(Vec3.ZERO);
             player.resetFallDistance();
             player.teleportTo(
-                    level, feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5, player.getYRot(), player.getXRot());
+                    level,
+                    feet.getX() + 0.5,
+                    feet.getY(),
+                    feet.getZ() + 0.5,
+                    Set.of(),
+                    player.getYRot(),
+                    player.getXRot(),
+                    true);
         });
         return this;
     }
@@ -96,7 +104,7 @@ class BodyImpl implements Body {
     static Player player(Game game) {
         Optional<String> name = game.onServer(server -> server.getPlayerList().getPlayers().stream()
                 .filter(p -> !(p instanceof BotBody))
-                .map(p -> p.getGameProfile().getName())
+                .map(p -> p.getGameProfile().name())
                 .findFirst());
         if (name.isEmpty()) {
             throw new ParameterResolutionException("no real client is connected to this game, so there is no Player"
@@ -207,7 +215,11 @@ class BodyImpl implements Body {
             // One server task, so no tick falls between joining and parking.
             game.runOnServer(server -> {
                 ServerLevel level = server.overworld();
-                if (Roster.spawn(server, level, Vec3.atBottomCenterOf(level.getSharedSpawnPos()), chosen)
+                if (Roster.spawn(
+                                server,
+                                level,
+                                Vec3.atBottomCenterOf(level.getRespawnData().pos()),
+                                chosen)
                         instanceof Roster.Refusal refused) {
                     throw new IllegalStateException("could not join " + chosen + ": " + refused.message());
                 }

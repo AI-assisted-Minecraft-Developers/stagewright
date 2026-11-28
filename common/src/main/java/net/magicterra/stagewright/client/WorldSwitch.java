@@ -3,10 +3,9 @@ package net.magicterra.stagewright.client;
 import net.magicterra.stagewright.StageWrightCommon;
 import net.magicterra.stagewright.test.DependsOn;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.server.IntegratedServer;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 
 /**
@@ -48,8 +47,8 @@ public final class WorldSwitch {
         mc.execute(() -> {
             if (mc.level != null) {
                 // What the pause screen's quit button does.
-                mc.level.disconnect();
-                mc.disconnect(new GenericMessageScreen(Component.translatable("menu.savingLevel")));
+                mc.level.disconnect(ClientLevel.DEFAULT_QUIT_MESSAGE);
+                mc.disconnectWithSavingScreen();
                 mc.setScreen(new TitleScreen());
             }
         });

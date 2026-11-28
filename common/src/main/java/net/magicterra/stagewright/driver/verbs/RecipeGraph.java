@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import net.magicterra.stagewright.test.methods.RecipesContracts.AuditReport;
 import net.magicterra.stagewright.test.methods.RecipesContracts.Closure;
@@ -21,30 +22,33 @@ import net.magicterra.stagewright.test.methods.RecipesContracts.UncraftableRecip
 import net.magicterra.worlddriver.api.schema.ApiException;
 import net.magicterra.worlddriver.api.schema.ApiIssue;
 import net.minecraft.core.Holder;
-import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
+import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.crafting.display.RecipeDisplay;
+import net.minecraft.world.item.crafting.display.SlotDisplayContext;
 
 /**
  * The loaded recipe graph for one question: who makes what, out of what, and whether the chain closes. Built from the
  * recipe manager each time, so it never goes stale across a datapack reload.
  *
  * <p>Several recipes cannot be asked what they make or consume: the "special" ones (map cloning, armour dyeing,
- * firework assembly) compute themselves at runtime, and {@code getResultItem} or {@code getIngredients} on a modded one
- * can throw. Every read here goes through a guard that turns that into "declares nothing", because one bad recipe must
- * not hide the rest of the graph.
+ * firework assembly) compute themselves at runtime and show no display, and {@code display} or {@code placementInfo} on
+ * a modded one can throw. Every read here goes through a guard that turns that into "declares nothing", because one bad
+ * recipe must not hide the rest of the graph.
  */
 final class RecipeGraph {
 
@@ -57,14 +61,14 @@ final class RecipeGraph {
 
     RecipeGraph(ServerLevel level) {
         this.level = level;
-        for (RecipeHolder<?> holder : level.getRecipeManager().getRecipes()) {
-            byId.put(holder.id().toString(), holder);
+        for (RecipeHolder<?> holder : level.recipeAccess().getRecipes()) {
+            byId.put(holder.id().identifier().toString(), holder);
             ItemStack result = resultOf(holder.value());
             if (result.isEmpty()) {
                 continue; // dynamic recipe
             }
             byResult.computeIfAbsent(idOf(result), k -> new ArrayList<>())
-                    .add(holder.id().toString());
+                    .add(holder.id().identifier().toString());
         }
     }
 
@@ -325,20 +329,41 @@ final class RecipeGraph {
 
     // ---- guarded reads ----
 
+    /** What the recipe's first display shows it making; a dynamic recipe shows none. */
     private ItemStack resultOf(Recipe<?> recipe) {
         try {
-            return recipe.getResultItem(level.registryAccess());
+            List<RecipeDisplay> shown = recipe.display();
+            if (shown.isEmpty()) {
+                return ItemStack.EMPTY;
+            }
+            ContextMap context = new ContextMap.Builder()
+                    .withParameter(SlotDisplayContext.REGISTRIES, level.registryAccess())
+                    .create(SlotDisplayContext.CONTEXT);
+            return shown.get(0).result().resolveForFirstStack(context);
         } catch (RuntimeException e) {
             return ItemStack.EMPTY;
         }
     }
 
-    private static List<Ingredient> ingredientsIn(Recipe<?> recipe) {
+    /**
+     * Shaped: its grid cell by cell, blank cells kept empty, as its placement info collapses to nothing when any one
+     * cell's tag is empty. Otherwise the ingredients its placement info lists.
+     */
+    private static List<Optional<Ingredient>> cellsOf(Recipe<?> recipe) {
         try {
-            return recipe.getIngredients();
+            if (recipe instanceof ShapedRecipe shaped) {
+                return shaped.getIngredients();
+            }
+            return recipe.placementInfo().ingredients().stream()
+                    .map(Optional::of)
+                    .toList();
         } catch (RuntimeException e) {
-            return NonNullList.create();
+            return List.of();
         }
+    }
+
+    private static List<Ingredient> ingredientsIn(Recipe<?> recipe) {
+        return cellsOf(recipe).stream().flatMap(Optional::stream).toList();
     }
 
     /** The accepted item ids of each non-empty ingredient; an empty grid cell is not a missing item. */
@@ -355,12 +380,15 @@ final class RecipeGraph {
 
     private static List<String> acceptedBy(Ingredient ingredient) {
         List<String> out = new ArrayList<>();
-        for (ItemStack stack : ingredient.getItems()) {
-            String id = idOf(stack);
-            if (!id.isEmpty() && !out.contains(id)) {
+        ingredient.items().forEach(item -> {
+            if (item.value() == Items.AIR) {
+                return;
+            }
+            String id = idOf(item.value());
+            if (!out.contains(id)) {
                 out.add(id);
             }
-        }
+        });
         return out;
     }
 
@@ -378,10 +406,10 @@ final class RecipeGraph {
 
     private String assembleId(CraftingRecipe recipe) {
         List<ItemStack> grid = new ArrayList<>();
-        for (Ingredient ingredient : ingredientsIn(recipe)) {
-            ItemStack[] accepted = ingredient.getItems();
-            // An empty ingredient is a blank cell in a shaped recipe and must stay blank, or the shape changes.
-            grid.add(accepted.length == 0 ? ItemStack.EMPTY : accepted[0].copy());
+        for (Optional<Ingredient> cell : cellsOf(recipe)) {
+            Optional<Holder<Item>> accepted = cell.flatMap(i -> i.items().findFirst());
+            // A blank cell in a shaped recipe must stay blank, or the shape changes.
+            grid.add(accepted.map(item -> new ItemStack(item)).orElse(ItemStack.EMPTY));
         }
         if (grid.isEmpty()) {
             return "";
@@ -400,7 +428,7 @@ final class RecipeGraph {
         if (!recipe.matches(input, level)) {
             return "";
         }
-        ItemStack made = recipe.assemble(input, level.registryAccess());
+        ItemStack made = recipe.assemble(input);
         return made.isEmpty() ? "" : idOf(made);
     }
 

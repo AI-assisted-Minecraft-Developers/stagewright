@@ -31,15 +31,18 @@ import net.magicterra.worlddriver.api.registry.ApiRegistry;
 import net.magicterra.worlddriver.api.registry.Scripting;
 import net.magicterra.worlddriver.script.HostedScripts;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.clock.WorldClock;
+import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.level.gamerules.GameRule;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.dimension.DimensionType;
-import net.minecraft.world.level.storage.ServerLevelData;
+import net.minecraft.world.level.gamerules.GameRule;
+import net.minecraft.world.level.saveddata.WeatherData;
 import org.junit.jupiter.api.Assumptions;
 
 /** The {@link Game} of the server this JVM runs. */
@@ -295,16 +298,21 @@ final class GameImpl implements Game {
         });
     }
 
+    /** The clock the overworld's day runs on, which is what a day time is read from and set on. */
+    static Holder<WorldClock> overworldClock(MinecraftServer server) {
+        return server.registryAccess().getOrThrow(WorldClocks.OVERWORLD);
+    }
+
     /** Server thread: the level {@code dimension} names; refuses one this game does not have. */
     static ServerLevel level(MinecraftServer server, ResourceKey<Level> dimension) {
         ServerLevel level = server.getLevel(dimension);
         if (level == null) {
             List<String> have = new ArrayList<>();
             for (ServerLevel l : server.getAllLevels()) {
-                have.add(l.dimension().location().toString());
+                have.add(l.dimension().identifier().toString());
             }
             throw new IllegalArgumentException(
-                    "this game has no dimension " + dimension.location() + "; it has " + have);
+                    "this game has no dimension " + dimension.identifier() + "; it has " + have);
         }
         return level;
     }
@@ -361,9 +369,9 @@ final class GameImpl implements Game {
         TestScope scope = TestScope.current("game.overrideTime");
         scope.require(Locks.WORLD_CLOCK, "Locks.WORLD_CLOCK", "game.overrideTime");
         runOnServer(s -> {
-            long old = s.overworld().getDayTime();
-            s.overworld().setDayTime(dayTime);
-            scope.onEnd(at -> at.overworld().setDayTime(old));
+            long old = s.clockManager().getTotalTicks(overworldClock(s));
+            s.clockManager().setTotalTicks(overworldClock(s), dayTime);
+            scope.onEnd(at -> at.clockManager().setTotalTicks(overworldClock(at), old));
         });
     }
 
@@ -372,7 +380,7 @@ final class GameImpl implements Game {
         TestScope scope = TestScope.current("game.overrideWeather");
         scope.require(Locks.WEATHER, "Locks.WEATHER", "game.overrideWeather");
         runOnServer(s -> {
-            ServerLevelData data = s.getWorldData().overworldData();
+            WeatherData data = s.getWeatherData();
             int clearTime = data.getClearWeatherTime();
             int rainTime = data.getRainTime();
             int thunderTime = data.getThunderTime();
@@ -380,9 +388,9 @@ final class GameImpl implements Game {
             boolean wasThundering = data.isThundering();
             // Long enough that the weather cycle does not end it mid-test.
             int hold = 1_000_000;
-            s.overworld().setWeatherParameters(raining ? 0 : hold, raining ? hold : 0, raining, thundering);
+            s.setWeatherParameters(raining ? 0 : hold, raining ? hold : 0, raining, thundering);
             scope.onEnd(at -> {
-                ServerLevelData d = at.getWorldData().overworldData();
+                WeatherData d = at.getWeatherData();
                 d.setClearWeatherTime(clearTime);
                 d.setRainTime(rainTime);
                 d.setThunderTime(thunderTime);

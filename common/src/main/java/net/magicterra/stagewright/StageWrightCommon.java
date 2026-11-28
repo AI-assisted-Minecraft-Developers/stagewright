@@ -173,15 +173,15 @@ public final class StageWrightCommon {
     /** The real client joining a test server may need to run commands, as a test drives it. */
     private static void opTestPlayers(MinecraftServer server) {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (server.getPlayerList().isOp(player.getGameProfile())) {
+            if (server.getPlayerList().isOp(player.nameAndId())) {
                 continue;
             }
-            server.getPlayerList().op(player.getGameProfile());
+            server.getPlayerList().op(player.nameAndId());
             if (LOG.isInfoEnabled()) {
                 LOG.info(
                         "[{}] op'd the test client '{}'",
                         MOD_ID,
-                        player.getGameProfile().getName());
+                        player.getGameProfile().name());
             }
         }
     }

@@ -3,7 +3,6 @@ package net.magicterra.stagewright.client;
 import java.util.function.BooleanSupplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
-import net.minecraft.client.gui.screens.ReceivingLevelScreen;
 
 /**
  * What a test's thread waits for while the render thread moves the client between worlds or servers:
@@ -17,10 +16,7 @@ final class ClientWaits {
 
     /** The client is in a world with its player, and no loading screen is over it. */
     static boolean inWorld(Minecraft mc) {
-        return mc.level != null
-                && mc.player != null
-                && !(mc.screen instanceof LevelLoadingScreen)
-                && !(mc.screen instanceof ReceivingLevelScreen);
+        return mc.level != null && mc.player != null && !(mc.screen instanceof LevelLoadingScreen);
     }
 
     /**

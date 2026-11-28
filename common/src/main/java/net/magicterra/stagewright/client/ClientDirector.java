@@ -1,8 +1,10 @@
 package net.magicterra.stagewright.client;
 
+import com.mojang.serialization.Dynamic;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
 import java.util.function.Supplier;
@@ -16,11 +18,14 @@ import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldOpenFlows;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.server.WorldStem;
 import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.server.packs.repository.ServerPacksSource;
+import net.minecraft.util.datafix.DataFixers;
+import net.minecraft.util.worldupdate.UpgradeProgress;
 import net.minecraft.world.level.storage.LevelStorageSource;
 
 /**
@@ -459,7 +464,7 @@ public final class ClientDirector {
                     StageWrightCommon.MOD_ID,
                     world,
                     creation.settings().gameType().getName(),
-                    creation.settings().difficulty().getKey(),
+                    creation.settings().difficultySettings().difficulty().getSerializedName(),
                     creation.options().seed());
         }
         flows.createFreshLevel(world, creation.settings(), creation.options(), creation.dimensions(), mc.screen);
@@ -476,8 +481,11 @@ public final class ClientDirector {
         try {
             access = mc.getLevelSource().validateAndCreateAccess(world);
             PackRepository packs = ServerPacksSource.createPackRepository(access);
-            WorldStem stem = flows.loadWorldStem(access.getDataTag(), false, packs);
-            mc.doWorldLoad(access, packs, stem, false);
+            // The level data brought up to this version, as the world list's open does before it loads.
+            Dynamic<?> levelData =
+                    DataFixers.getFileFixer().fix(access, access.getUnfixedDataTag(false), new UpgradeProgress());
+            WorldStem stem = flows.loadWorldStem(access, levelData, false, packs);
+            mc.doWorldLoad(access, packs, stem, Optional.empty(), false);
         } catch (Exception e) {
             StageWrightCommon.LOG.error("[{}] opening world '{}' failed", StageWrightCommon.MOD_ID, world, e);
             if (access != null) {
@@ -571,9 +579,9 @@ public final class ClientDirector {
             enter(Phase.PARTED);
             partedTicks = 0;
             if (mc.level != null) {
-                mc.level.disconnect();
+                mc.level.disconnect(ClientLevel.DEFAULT_QUIT_MESSAGE);
             }
-            mc.disconnect();
+            mc.disconnectWithProgressScreen();
             mc.setScreen(new JoinMultiplayerScreen(new TitleScreen()));
         }
 

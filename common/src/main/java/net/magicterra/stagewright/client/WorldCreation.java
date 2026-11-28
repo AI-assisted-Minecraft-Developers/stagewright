@@ -10,14 +10,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
 import java.util.function.Function;
-import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.level.DataPackConfig;
-import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
@@ -37,7 +36,7 @@ import net.minecraft.world.level.levelgen.presets.WorldPreset;
  * and looked like a bot bug instead of reporting that the world was wrong.
  */
 record WorldCreation(
-        LevelSettings settings, WorldOptions options, Function<RegistryAccess, WorldDimensions> dimensions) {
+        LevelSettings settings, WorldOptions options, Function<HolderLookup.Provider, WorldDimensions> dimensions) {
 
     /**
      * The seed when none is declared, fixed so a one-off failure stays reproducible. Matched by
@@ -60,10 +59,8 @@ record WorldCreation(
         LevelSettings settings = new LevelSettings(
                 levelName,
                 mode,
-                false,
-                difficulty,
+                new LevelSettings.DifficultySettings(difficulty, false, false),
                 true,
-                new GameRules(),
                 new WorldDataConfiguration(packs, FeatureFlags.DEFAULT_FLAGS));
         String seed = p.getProperty("level-seed", "");
         WorldOptions options = new WorldOptions(
@@ -71,14 +68,13 @@ record WorldCreation(
                 Boolean.parseBoolean(p.getProperty("generate-structures", "true")),
                 false);
         ResourceKey<WorldPreset> preset = ResourceKey.create(
-                Registries.WORLD_PRESET,
-                Identifier.parse(presetId(p.getProperty("level-type", "minecraft:normal"))));
+                Registries.WORLD_PRESET, Identifier.parse(presetId(p.getProperty("level-type", "minecraft:normal"))));
         return new WorldCreation(
                 settings,
                 options,
                 registries -> registries
-                        .registryOrThrow(Registries.WORLD_PRESET)
-                        .getHolderOrThrow(preset)
+                        .lookupOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(preset)
                         .value()
                         .createWorldDimensions());
     }

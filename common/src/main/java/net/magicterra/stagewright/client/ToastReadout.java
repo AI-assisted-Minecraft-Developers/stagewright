@@ -7,9 +7,8 @@ import java.util.concurrent.CompletionStage;
 import net.magicterra.stagewright.driver.ClientReads;
 import net.magicterra.stagewright.mixin.client.AdvancementToastAccessor;
 import net.magicterra.stagewright.mixin.client.SystemToastAccessor;
-import net.magicterra.stagewright.mixin.client.ToastComponentAccessor;
 import net.magicterra.stagewright.mixin.client.ToastInstanceAccessor;
-import net.magicterra.stagewright.mixin.client.TutorialToastAccessor;
+import net.magicterra.stagewright.mixin.client.ToastManagerAccessor;
 import net.magicterra.stagewright.test.methods.ToastsContracts;
 import net.minecraft.advancements.DisplayInfo;
 import net.minecraft.client.Minecraft;
@@ -40,7 +39,7 @@ public final class ToastReadout {
     private static CompletionStage<ToastsContracts.ToastList> read() {
         Minecraft mc = Minecraft.getInstance();
         return mc.submit(() -> {
-            ToastComponentAccessor toasts = (ToastComponentAccessor) mc.getToasts();
+            ToastManagerAccessor toasts = (ToastManagerAccessor) mc.getToastManager();
             List<ToastsContracts.Toast> visible = new ArrayList<>();
             for (Object instance : toasts.stagewright$visible()) {
                 visible.add(describe(((ToastInstanceAccessor) instance).stagewright$toast()));
@@ -73,11 +72,11 @@ public final class ToastReadout {
                     lines.isEmpty() ? Optional.empty() : Optional.of(clip(String.join("\n", lines))));
         }
         if (toast instanceof TutorialToast) {
-            TutorialToastAccessor tutorial = (TutorialToastAccessor) toast;
+            TutorialToastText tutorial = (TutorialToastText) toast;
             return new ToastsContracts.Toast(
                     type,
-                    Optional.of(clip(tutorial.stagewright$title().getString())),
-                    Optional.ofNullable(tutorial.stagewright$message()).map(m -> clip(m.getString())));
+                    Optional.of(clip(tutorial.stagewrightTitle().getString())),
+                    Optional.ofNullable(tutorial.stagewrightMessage()).map(m -> clip(m.getString())));
         }
         if (toast instanceof AdvancementToast) {
             Optional<DisplayInfo> display = ((AdvancementToastAccessor) toast)

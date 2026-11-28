@@ -2,15 +2,18 @@ package net.magicterra.stagewright.jupiter;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
+import net.minecraft.core.Holder;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.clock.WorldClock;
+import net.minecraft.world.level.gamerules.GameRule;
+import net.minecraft.world.level.gamerules.GameRules;
 
 /**
  * The part of a scene's world that is set once the world is loaded, before the first test: game rules, the clock, the
@@ -30,53 +33,54 @@ final class SceneWorld {
     /** Server thread: apply {@code w} and answer what was applied; refuses a declaration the game cannot honour. */
     static String apply(MinecraftServer server, JsonObject w) {
         checkPacks(server, strings(w, "enablePacks"), strings(w, "disablePacks"));
-        GameRules rules = server.getGameRules();
-        ServerLevel overworld = server.overworld();
+        GameRules rules = server.getGlobalGameRules();
+        Holder<WorldClock> clock = GameImpl.overworldClock(server);
 
-        overworld.setDayTime(w.get("time").getAsLong());
-        rules.getRule(GameRules.RULE_DAYLIGHT).set(!w.get("timeFrozen").getAsBoolean(), server);
+        server.clockManager().setTotalTicks(clock, w.get("time").getAsLong());
+        rules.set(GameRules.ADVANCE_TIME, !w.get("timeFrozen").getAsBoolean(), server);
         boolean raining = w.get("raining").getAsBoolean();
         boolean thundering = w.get("thundering").getAsBoolean();
-        overworld.setWeatherParameters(raining ? 0 : WEATHER_TICKS, raining ? WEATHER_TICKS : 0, raining, thundering);
-        rules.getRule(GameRules.RULE_WEATHER_CYCLE).set(!w.get("weatherFrozen").getAsBoolean(), server);
-        rules.getRule(GameRules.RULE_DOMOBSPAWNING).set(w.get("mobSpawning").getAsBoolean(), server);
+        server.setWeatherParameters(raining ? 0 : WEATHER_TICKS, raining ? WEATHER_TICKS : 0, raining, thundering);
+        rules.set(GameRules.ADVANCE_WEATHER, !w.get("weatherFrozen").getAsBoolean(), server);
+        rules.set(GameRules.SPAWN_MOBS, w.get("mobSpawning").getAsBoolean(), server);
         if (w.has("tickRate")) {
             server.tickRateManager().setTickRate(w.get("tickRate").getAsFloat());
         }
 
         // Declared rules last, so one the scene names outright wins over one derived from time or weather.
-        Map<String, GameRules.Key<?>> keys = new HashMap<>();
-        GameRules.visitGameRuleTypes(new GameRules.GameRuleTypeVisitor() {
-            @Override
-            public <T extends GameRules.Value<T>> void visit(GameRules.Key<T> key, GameRules.Type<T> type) {
-                keys.put(key.getId(), key);
-            }
+        Map<String, GameRule<?>> known = new HashMap<>();
+        rules.availableRules().forEach(rule -> {
+            known.put(rule.id(), rule);
+            known.put(rule.getIdentifier().toString(), rule);
         });
         for (Map.Entry<String, JsonElement> declared :
                 w.getAsJsonObject("gamerules").entrySet()) {
-            GameRules.Key<?> key = keys.get(declared.getKey());
-            if (key == null) {
+            GameRule<?> rule = known.get(declared.getKey());
+            if (rule == null) {
                 throw new IllegalStateException(
                         "the scene sets game rule '" + declared.getKey() + "', which this game" + " does not have");
             }
-            GameRules.Value<?> value = rules.getRule(key);
-            if (value instanceof GameRules.BooleanValue b
-                    && declared.getValue().getAsJsonPrimitive().isBoolean()) {
-                b.set(declared.getValue().getAsBoolean(), server);
-            } else if (value instanceof GameRules.IntegerValue i
-                    && declared.getValue().getAsJsonPrimitive().isNumber()) {
-                i.set(declared.getValue().getAsInt(), server);
+            JsonPrimitive value = declared.getValue().getAsJsonPrimitive();
+            if (rule.valueClass() == Boolean.class && value.isBoolean()) {
+                set(rules, rule, value.getAsBoolean(), server);
+            } else if (rule.valueClass() == Integer.class && value.isNumber()) {
+                set(rules, rule, value.getAsInt(), server);
             } else {
                 throw new IllegalStateException("the scene sets game rule '" + declared.getKey() + "' to "
                         + declared.getValue() + ", which is not a value of its kind");
             }
         }
-        return "time " + overworld.getDayTime() + (rules.getBoolean(GameRules.RULE_DAYLIGHT) ? "" : " (frozen)")
+        return "time " + server.clockManager().getTotalTicks(clock)
+                + (rules.get(GameRules.ADVANCE_TIME) ? "" : " (frozen)")
                 + ", " + (thundering ? "thunder" : raining ? "rain" : "clear")
-                + (rules.getBoolean(GameRules.RULE_WEATHER_CYCLE) ? "" : " (frozen)")
-                + ", mob spawning " + rules.getBoolean(GameRules.RULE_DOMOBSPAWNING)
+                + (rules.get(GameRules.ADVANCE_WEATHER) ? "" : " (frozen)")
+                + ", mob spawning " + rules.get(GameRules.SPAWN_MOBS)
                 + ", tick rate " + server.tickRateManager().tickrate()
                 + ", datapacks " + server.getPackRepository().getSelectedIds();
+    }
+
+    private static <T> void set(GameRules rules, GameRule<T> rule, Object value, MinecraftServer server) {
+        rules.set(rule, rule.valueClass().cast(value), server);
     }
 
     private static void checkPacks(MinecraftServer server, List<String> enable, List<String> disable) {
