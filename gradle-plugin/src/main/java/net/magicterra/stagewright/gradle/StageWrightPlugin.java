@@ -1,5 +1,6 @@
 package net.magicterra.stagewright.gradle;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -171,27 +172,9 @@ public class StageWrightPlugin implements Plugin<Project> {
                     task.setDescription(
                             "Writes the launch specs the " + suite.getName() + " test suite's games are started from.");
                     task.getLaunchesDirectory().set(launchesDir);
-                    task.getEntries().set(project.provider(() -> launchEntries(project, suite, topologies)));
-                    // Resolved when the graph is built: the host's loader plugin registers its run
-                    // tasks after this one is applied. Both runs' own prerequisites, as for a companion.
-                    task.dependsOn(project.provider(() -> {
-                        List<Object> needs = new ArrayList<>();
-                        for (JavaExec run : launchRuns(project, suite, topologies)) {
-                            // A bare task name in a run's dependsOn means a task of the run's project, which
-                            // need not be this one ('configureLaunch' under loom, a provider of that name in
-                            // newer loom), so it is qualified here.
-                            String prefix = run.getProject().getPath().replaceAll(":$", "") + ":";
-                            for (Object need : run.getDependsOn()) {
-                                needs.add(
-                                        need instanceof Provider<?> provider
-                                                ? provider.map(v -> qualify(v, prefix))
-                                                : qualify(need, prefix));
-                            }
-                            needs.add(run.getInputs().getFiles());
-                        }
-                        return needs;
-                    }));
                 });
+        // Once this build script has set the suite up: which topologies it maps is only known then.
+        project.afterEvaluate(p -> registerLaunchTasks(p, suite, topologies, specs));
 
         project.getTasks().register("stagewrightTest" + suffix, Test.class, task -> {
             task.setGroup(TASK_GROUP);
@@ -296,21 +279,85 @@ public class StageWrightPlugin implements Plugin<Project> {
         return launches;
     }
 
-    /** A bare task name made a path under {@code prefix}; anything else as it is. */
-    private static Object qualify(Object need, String prefix) {
-        return need instanceof CharSequence name && !name.toString().startsWith(":") ? prefix + name : need;
+    /**
+     * A {@link StageWrightLaunchTask} for each game the suite's topologies start, each in the project of its run task,
+     * and the suite's spec task fed from them.
+     *
+     * <p>The run tasks themselves are looked up only when a launch task is configured: the loader projects declare them
+     * in their own evaluation, which comes after this one.
+     */
+    private static void registerLaunchTasks(
+            Project project,
+            StageWrightTestSuite suite,
+            NamedDomainObjectContainer<StageWrightTopology> topologies,
+            TaskProvider<StageWrightLaunchSpecsTask> specs) {
+        List<SuiteLaunch> launches;
+        try {
+            launches = launches(project, suite, topologies);
+        } catch (GradleException e) {
+            specs.configure(task -> task.getProblem().set(e.getMessage()));
+            return;
+        }
+        List<String> extra = extraJvmArgs(project);
+        List<StageWrightLaunchSpecsTask.Entry> entries = new ArrayList<>();
+        List<TaskProvider<StageWrightLaunchTask>> tasks = new ArrayList<>();
+        for (SuiteLaunch launch : launches) {
+            LaunchTask primary = launchTask(project, suite, launch, launch.runTask(), "runTask", extra);
+            LaunchTask companion = launch.companionRunTask() == null
+                    ? null
+                    : launchTask(project, suite, launch, launch.companionRunTask(), "companionRunTask", extra);
+            tasks.add(primary.task());
+            if (companion != null) {
+                tasks.add(companion.task());
+            }
+            entries.add(new StageWrightLaunchSpecsTask.Entry(
+                    launch, primary.file(), companion == null ? null : companion.file()));
+        }
+        specs.configure(task -> {
+            task.getEntries().set(entries);
+            task.dependsOn(tasks);
+        });
     }
 
-    private List<JavaExec> launchRuns(
-            Project project, StageWrightTestSuite suite, NamedDomainObjectContainer<StageWrightTopology> topologies) {
-        List<JavaExec> runs = new ArrayList<>();
-        for (SuiteLaunch launch : launches(project, suite, topologies)) {
-            runs.add(javaExec(project, suite, launch.topology(), launch.runTask(), "runTask"));
-            if (launch.companionRunTask() != null) {
-                runs.add(javaExec(project, suite, launch.topology(), launch.companionRunTask(), "companionRunTask"));
-            }
+    /** A launch task and the file it writes, known without configuring it, so the spec task's entries can name it. */
+    private record LaunchTask(TaskProvider<StageWrightLaunchTask> task, File file) {}
+
+    private static LaunchTask launchTask(
+            Project project,
+            StageWrightTestSuite suite,
+            SuiteLaunch launch,
+            String runTask,
+            String role,
+            List<String> extraJvmArgs) {
+        int lastColon = runTask.lastIndexOf(':');
+        Project owner = lastColon < 0
+                ? project
+                : project.getRootProject().findProject(lastColon == 0 ? ":" : runTask.substring(0, lastColon));
+        if (owner == null) {
+            // Reported by javaExec when the launch task is configured, in the words every other bad run gets.
+            owner = project;
         }
-        return runs;
+        String name = "stagewrightLaunch" + capitalize(suite.getName()) + capitalize(launch.topology())
+                + ("runTask".equals(role) ? "Primary" : "Companion");
+        Project home = owner;
+        var dir = home.getLayout().getBuildDirectory().dir("stagewright/launch");
+        File file = dir.get().file(name + ".json").getAsFile();
+        TaskProvider<StageWrightLaunchTask> registered = owner.getTasks()
+                .register(name, StageWrightLaunchTask.class, task -> {
+                    task.setGroup(TASK_GROUP);
+                    task.setDescription("Writes how the " + suite.getName() + " test suite starts " + runTask + ".");
+                    task.getLaunchFile().set(file);
+                    task.getClasspathArgFile().set(dir.map(d -> d.file(name + ".classpath")));
+                    task.getExtraJvmArgs().set(extraJvmArgs);
+                    JavaExec run = javaExec(project, suite, launch.topology(), runTask, role);
+                    task.getLaunch().set(home.provider(() -> CompanionLaunch.of(run)));
+                    // The run's own prerequisites. A bare name in them means a task of the run's project, which this
+                    // one
+                    // shares, so they resolve as they would for the run.
+                    task.dependsOn(home.provider(() -> new ArrayList<>(run.getDependsOn())));
+                    task.dependsOn(run.getInputs().getFiles());
+                });
+        return new LaunchTask(registered, file);
     }
 
     /**
@@ -339,32 +386,6 @@ public class StageWrightPlugin implements Plugin<Project> {
                 .getOrElse("")
                 .trim();
         return value.isEmpty() ? List.of() : List.of(value.split("\\s+"));
-    }
-
-    private List<StageWrightLaunchSpecsTask.Entry> launchEntries(
-            Project project, StageWrightTestSuite suite, NamedDomainObjectContainer<StageWrightTopology> topologies) {
-        List<String> extra = extraJvmArgs(project);
-        List<StageWrightLaunchSpecsTask.Entry> entries = new ArrayList<>();
-        for (SuiteLaunch launch : launches(project, suite, topologies)) {
-            CompanionLaunch primary =
-                    CompanionLaunch.of(javaExec(project, suite, launch.topology(), launch.runTask(), "runTask"));
-            CompanionLaunch companion = launch.companionRunTask() == null
-                    ? null
-                    : CompanionLaunch.of(
-                            javaExec(project, suite, launch.topology(), launch.companionRunTask(), "companionRunTask"));
-            entries.add(new StageWrightLaunchSpecsTask.Entry(
-                    launch.topology(),
-                    launch.gameDirectory(),
-                    launch.cleanWorld(),
-                    launch.timeoutMinutes(),
-                    launch.stallMinutes(),
-                    launch.server(),
-                    launch.leaks(),
-                    primary,
-                    companion,
-                    extra));
-        }
-        return entries;
     }
 
     /**

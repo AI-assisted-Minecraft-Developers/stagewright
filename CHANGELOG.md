@@ -12,6 +12,18 @@ does not control, which is the only level that proves a claim about such code).
 
 ## 2026-11-29
 
+### A multi-loader build writes its launch specs on Gradle 9
+
+On Gradle 9, a build with its suites on the root and its runs in loader projects stopped writing the launch specs with
+"Resolution of the configuration ':fabric:testmodRuntimeClasspath' was attempted without an exclusive lock": reading a
+run's launch resolves its project's configurations, and Gradle 9 lets only that project's tasks do so. Each launch is
+now read by a task of its own in the run's project, `stagewrightLaunch<Suite><Topology>Primary` or `…Companion`, which
+writes it to that project's `build/stagewright/launch/`, and `stagewrightLaunchSpecs<Suite>` puts the specs together
+from those files. The classpath argument file moved there too, from `build/stagewright/launches/<suite>/classpath/`. A
+suite set up wrongly still fails only when it is run. **Green in the self-test suite**: on Gradle 9.9.2, with the
+change below, `wd.jupiterSmoke`, a dedicated server with a client joined to it, passed on Fabric and on NeoForge in
+WorldDriver's build; the functional tests run on Gradle 8.14 and 9.9.2, one of them with its run in another project.
+
 ### A suite on the root gives its loader project the default mods on Gradle 9
 
 On Gradle 9, a build with its suites on the root and its runs in a loader project, as with `loaderProject = ':fabric'`,

@@ -15,6 +15,7 @@ import org.gradle.testkit.runner.BuildResult;
 import org.gradle.testkit.runner.GradleRunner;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
@@ -26,10 +27,14 @@ class SceneResultsTest {
     @TempDir
     Path dir;
 
-    /** The Gradle running this test, and another installation when {@code -PfunctionalTestGradleHome} names one. */
-    static Stream<String> gradles() {
+    /**
+     * The Gradle running this test, and another installation when {@code -PfunctionalTestGradleHome} names one, each
+     * with the run in the suite's project and in another one.
+     */
+    static Stream<Arguments> gradles() {
         String other = System.getProperty("stagewright.functionalTest.gradleHome");
-        return other == null ? Stream.of("current") : Stream.of("current", other);
+        Stream<String> homes = other == null ? Stream.of("current") : Stream.of("current", other);
+        return homes.flatMap(home -> Stream.of(Arguments.of(home, false), Arguments.of(home, true)));
     }
 
     private void write(String path, String text) throws Exception {
@@ -38,7 +43,11 @@ class SceneResultsTest {
         Files.writeString(file, text);
     }
 
-    private void consumer() throws Exception {
+    /**
+     * The consumer build. Split, the game and its run task live in {@code :game} and the suite in the root, as in a
+     * multi-loader build: the launch then reads a classpath another project resolves, which Gradle 9 guards.
+     */
+    private void consumer(boolean split) throws Exception {
         String engine = System.getProperty("stagewright.functionalTest.engine");
         StringBuilder files = new StringBuilder();
         for (String f : engine.split(File.pathSeparator)) {
@@ -47,45 +56,57 @@ class SceneResultsTest {
             }
             files.append("'").append(f.replace("\\", "/")).append("'");
         }
-        write("settings.gradle", "rootProject.name = 'consumer'\n");
-        write("build.gradle", """
-                plugins {
-                    id 'java'
-                    id 'net.magicterra.stagewright'
-                }
+        String run = """
                 tasks.register('runFake', JavaExec) {
                     classpath = sourceSets.main.runtimeClasspath
                     mainClass = 'FakeGame'
                     workingDir = file('run-fake')
                 }
+                """;
+        String suite = """
                 stagewright {
                     topologies { fake {
-                        runTask = 'runFake'
+                        runTask = '%s'
                         client = true
                         stallMinutes = 0
                         timeoutMinutes = 2
                     } }
                     tests { fake {
-                        classes.from(sourceSets.main.output)
+                        classes.from(%s.sourceSets.main.output)
                         topologies.put('fake', 'fake')
                     } }
                 }
                 // This build's engine, not a published one.
                 configurations.stagewrightTestEngine.dependencies.clear()
                 dependencies { stagewrightTestEngine files(%s) }
-                """.formatted(files));
+                """;
+        String game = split ? "game/" : "";
+        if (split) {
+            write("settings.gradle", "rootProject.name = 'consumer'\ninclude 'game'\n");
+            write("game/build.gradle", "plugins { id 'java' }\n" + run);
+            write(
+                    "build.gradle",
+                    "plugins { id 'net.magicterra.stagewright' }\nevaluationDependsOn(':game')\n"
+                            + suite.formatted(":game:runFake", "project(':game')", files));
+        } else {
+            write("settings.gradle", "rootProject.name = 'consumer'\n");
+            write(
+                    "build.gradle",
+                    "plugins {\n    id 'java'\n    id 'net.magicterra.stagewright'\n}\n" + run
+                            + suite.formatted("runFake", "project", files));
+        }
         // Stand-ins for the annotations, which the engine matches by name without loading them.
-        write("src/main/java/org/junit/jupiter/api/Test.java", """
+        write(game + "src/main/java/org/junit/jupiter/api/Test.java", """
                 package org.junit.jupiter.api;
                 @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
                 public @interface Test {}
                 """);
-        write("src/main/java/net/magicterra/stagewright/test/Scene.java", """
+        write(game + "src/main/java/net/magicterra/stagewright/test/Scene.java", """
                 package net.magicterra.stagewright.test;
                 @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
                 public @interface Scene { String[] value(); }
                 """);
-        write("src/main/java/demo/PortalTest.java", """
+        write(game + "src/main/java/demo/PortalTest.java", """
                 package demo;
                 import org.junit.jupiter.api.Test;
                 import net.magicterra.stagewright.test.Scene;
@@ -95,10 +116,10 @@ class SceneResultsTest {
                     @Test void holds() {}
                 }
                 """);
-        write("src/main/resources/stagewright/scenes/alpha.yaml", "topology: fake\n");
-        write("src/main/resources/stagewright/scenes/beta.yaml", "topology: fake\n");
+        write(game + "src/main/resources/stagewright/scenes/alpha.yaml", "topology: fake\n");
+        write(game + "src/main/resources/stagewright/scenes/beta.yaml", "topology: fake\n");
         // Reports through the supervision agent as the in-game run does; in scene beta it skips "holds".
-        write("src/main/java/FakeGame.java", """
+        write(game + "src/main/java/FakeGame.java", """
                 import java.util.ArrayList;
                 import java.util.List;
                 public final class FakeGame {
@@ -145,10 +166,10 @@ class SceneResultsTest {
                 """);
     }
 
-    @ParameterizedTest(name = "Gradle {0}")
+    @ParameterizedTest(name = "Gradle {0}, run in another project: {1}")
     @MethodSource("gradles")
-    void eachSceneHasItsOwnResultsFileAndSummaryLine(String gradle) throws Exception {
-        consumer();
+    void eachSceneHasItsOwnResultsFileAndSummaryLine(String gradle, boolean split) throws Exception {
+        consumer(split);
         GradleRunner runner = GradleRunner.create()
                 .withProjectDir(dir.toFile())
                 .withPluginClasspath()

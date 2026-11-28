@@ -21,7 +21,7 @@ import org.gradle.process.CommandLineArgumentProvider;
 
 /**
  * Everything a game needs to start — a topology's primary or its companion — taken from its run task when the build is
- * configured and holding no reference to that task. {@link StageWrightLaunchSpecsTask} writes it into a launch spec.
+ * configured and holding no reference to that task. {@link StageWrightLaunchTask} writes it out for a launch spec.
  * (Named for the companion, which was its first use.)
  *
  * <p>A {@code Task} cannot be written into the configuration cache. What the launch needs is a set of values, and most

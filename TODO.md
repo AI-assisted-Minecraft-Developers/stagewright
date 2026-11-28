@@ -20,12 +20,9 @@ waits for it again before killing it: about twice the agent's grace, when the ag
 `SceneRun` passes the game class names only (`-Dstagewright.junit.classes`); a method the Gradle filter dropped runs
 anyway, unreported.
 
-## The plugin does not run on Gradle 9
+## Fabric Loom 1.19 has not run a suite
 
-`StageWrightLaunchSpecsTask` resolves the run's classpath while executing (`CompanionLaunch.writeClasspathArgFile`),
-and the run belongs to another project, which Gradle 9 refuses: "Resolution of the configuration
-':fabric:testmodRuntimeClasspath' was attempted without an exclusive lock". The classpath has to become a task input
-resolved at configuration time. Fabric Loom 1.19 needs Gradle 9.8, so worlddriver stays on Loom 1.13 until then.
+Loom 1.19 needs Gradle 9.8. The plugin runs on Gradle 9 now; a suite on Loom 1.19 has not been run.
 
 ## What the third-party consumers found
 

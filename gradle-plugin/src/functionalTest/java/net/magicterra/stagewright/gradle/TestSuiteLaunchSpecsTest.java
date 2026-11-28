@@ -89,8 +89,8 @@ class TestSuiteLaunchSpecsTest {
         assertEquals(dir.resolve("run-server").toString(), primary.getString("workingDirectory", null));
         String jvmArgs = primary.get("jvmArgs").toString();
         assertTrue(jvmArgs.contains("-Dserver.flag=1"), jvmArgs);
-        Path argFile =
-                dir.resolve("build/stagewright/launches/fabric/classpath/dedicatedServerWithClient.primary.args");
+        Path argFile = dir.resolve(
+                "build/stagewright/launch/stagewrightLaunchFabricDedicatedServerWithClientPrimary.classpath");
         assertTrue(jvmArgs.contains("@" + argFile), "the classpath arrives as an argument file in jvmArgs: " + jvmArgs);
         assertTrue(Files.readString(argFile).contains("server.jar"));
 

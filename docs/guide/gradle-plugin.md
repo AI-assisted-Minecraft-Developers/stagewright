@@ -36,13 +36,13 @@ the same one.
 
 | Tool | Works | Does not work |
 |---|---|---|
-| Gradle | 8.14, which StageWright and WorldDriver build with; 8.9, 8.12 and 8.14.3 in projects that use the plugin, with the configuration cache on in 8.12 | 9 when the runs belong to another project than the one the suite is declared in, as in a multi-loader build with `loaderProject = ':fabric'`: "Resolution of the configuration … was attempted without an exclusive lock". A single-loader project with the plugin in the loader project itself has run its suite on 9.3.1 |
+| Gradle | 8.14, which StageWright builds with; 8.9, 8.12 and 8.14.3 in projects that use the plugin, with the configuration cache on in 8.12; 9.9.2, on which WorldDriver's multi-loader build has run a suite on both loaders with the suite on the root and `loaderProject = ':fabric'` or `':neoforge'`; 9.3.1 in a single-loader project | — |
 | ModDevGradle | 2.x (2.0.95, 2.0.103 and 2.0.141 have run suites) | 1.x: the build fails with `No signature of method … RunModel$Inject.getLoadedMods()` |
-| Fabric Loom | 1.13, which WorldDriver builds with | 1.19 and newer need Gradle 9.8, so they wait for the Gradle 9 fix |
+| Fabric Loom | 1.13, which WorldDriver builds with, on Gradle 8.14 and 9.9.2 | 1.19 and newer have not run a suite yet |
 | NeoForge | 21.1.209 and newer in projects that use the plugin; WorldDriver builds on 21.1.230 | Older WorldDriver builds fail to start the client on early 21.1 releases (21.1.8 and 21.1.80 were seen); WorldDriver now loads on every 21.1 release |
 
-The Gradle 9 limit is open work in `TODO.md`. A project on Gradle 9 used to need
-`junit-platform-launcher` added to the `stagewrightTestEngine` configuration by hand; the plugin now adds it.
+A project on Gradle 9 used to need `junit-platform-launcher` added to the `stagewrightTestEngine`
+configuration by hand; the plugin now adds it.
 
 ## Test suites: `tests { }`
 
@@ -221,7 +221,8 @@ Per suite `<name>` the plugin registers:
 
 | Task | What it does |
 |---|---|
-| `stagewrightLaunchSpecs<Name>` | Writes `build/stagewright/launches/<name>/<sceneTopology>.json` from each topology's run tasks, generated or mapped ([format](../reference/launch-spec.md)). The classpath goes into an argument file beside them, referenced from `jvmArgs`. Runs the run tasks' own prerequisites first; never up to date. |
+| `stagewrightLaunch<Name><Topology>Primary`, `…Companion` | Registered in the project that owns the run task. Reads that run's launch, as its loader plugin binds it, into `build/stagewright/launch/<task>.json` of that project; the classpath goes into an argument file beside it, referenced from `jvmArgs`. Runs the run task's own prerequisites first; never up to date. In the run's project because reading a launch resolves that project's configurations, which Gradle 9 lets only that project's tasks do. |
+| `stagewrightLaunchSpecs<Name>` | Writes `build/stagewright/launches/<name>/<sceneTopology>.json` from those launches, for each topology, generated or mapped ([format](../reference/launch-spec.md)). A suite whose topologies are wrongly set up fails here, when it is run, not while the build is configured. Never up to date. |
 | `stagewrightTest<Name>` | A `Test` task on the JUnit Platform with only the `stagewright` engine, passing `-Dstagewright.launches` pointing at that directory. `--tests` matches a script test as `<path>.<name>` (`stagewright/tests/validation/42_combat.js.42_combat`); a pattern containing `/` gets a leading `*` before the run, since Gradle would otherwise hand the engine no class to start from. Never up to date; not part of `check`, because it starts games. |
 
 ### Running scenes at once

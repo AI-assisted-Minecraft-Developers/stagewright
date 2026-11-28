@@ -8,28 +8,28 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import net.magicterra.stagewright.engine.json.JsonArray;
+import net.magicterra.stagewright.engine.json.Json;
 import net.magicterra.stagewright.engine.json.JsonObject;
+import net.magicterra.stagewright.engine.json.JsonValue;
 import net.magicterra.stagewright.engine.json.PrettyPrint;
 import org.gradle.api.DefaultTask;
+import org.gradle.api.GradleException;
 import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.provider.ListProperty;
+import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.OutputDirectory;
 import org.gradle.api.tasks.TaskAction;
 
 /**
  * Writes {@code <topology>.json} for each topology a test suite may ask for, in the format the test engine reads
- * (docs/reference/launch-spec.md).
+ * (docs/reference/launch-spec.md), from the launches the suite's {@link StageWrightLaunchTask}s wrote.
  *
- * <p>The launches are values captured when the task graph is built, not task references, so the task stays
- * configuration-cacheable; the files are written at execution because the classpath argfiles and the loader's late
- * bindings only exist once the run tasks' own dependencies have run.
+ * <p>It reads no run task itself, so it resolves nothing of another project's and stays configuration-cacheable.
  */
 public abstract class StageWrightLaunchSpecsTask extends DefaultTask {
 
-    /** One file to write: the topology as the scene spells it, and the launches behind it. */
+    /** One file to write: the topology as the scene spells it, and the launch files behind it. */
     static final class Entry {
         final String topology;
 
@@ -47,33 +47,19 @@ public abstract class StageWrightLaunchSpecsTask extends DefaultTask {
         /** {@code fail} or {@code report}: what a game forced down after its run does to its scene. */
         final String leaks;
 
-        final CompanionLaunch primary;
+        final File primary;
 
-        final CompanionLaunch companion;
+        /** Null when the topology has no companion. */
+        final File companion;
 
-        /** Appended to both games' JVM arguments, after the run's own: {@value StageWrightPlugin#JVM_ARGS_PROPERTY}. */
-        final List<String> extraJvmArgs;
-
-        Entry(
-                String topology,
-                File gameDirectory,
-                boolean cleanWorld,
-                int timeoutMinutes,
-                int stallMinutes,
-                boolean server,
-                String leaks,
-                CompanionLaunch primary,
-                CompanionLaunch companion,
-                List<String> extraJvmArgs) {
-            // An ArrayList: the configuration cache cannot read back an empty List.copyOf ("null array").
-            this.extraJvmArgs = new ArrayList<>(extraJvmArgs);
-            this.leaks = leaks;
-            this.topology = topology;
-            this.gameDirectory = gameDirectory;
-            this.cleanWorld = cleanWorld;
-            this.timeoutMinutes = timeoutMinutes;
-            this.stallMinutes = stallMinutes;
-            this.server = server;
+        Entry(SuiteLaunch launch, File primary, File companion) {
+            this.topology = launch.topology();
+            this.gameDirectory = launch.gameDirectory();
+            this.cleanWorld = launch.cleanWorld();
+            this.timeoutMinutes = launch.timeoutMinutes();
+            this.stallMinutes = launch.stallMinutes();
+            this.server = launch.server();
+            this.leaks = launch.leaks();
             this.primary = primary;
             this.companion = companion;
         }
@@ -86,23 +72,31 @@ public abstract class StageWrightLaunchSpecsTask extends DefaultTask {
     @Internal
     abstract ListProperty<Entry> getEntries();
 
+    /**
+     * Why the suite has no launches, when its configuration is wrong. Reported here, when the suite is run, so a suite
+     * nobody asked for does not stop the rest of the build from configuring.
+     */
+    @Internal
+    abstract Property<String> getProblem();
+
     /** Gradle instantiates the task; its outputs are never up to date, so every build rewrites them. */
     public StageWrightLaunchSpecsTask() {
-        // The files hold paths and classpath argfiles that depend on state Gradle does not track.
+        // The launch files it copies are rewritten on every build.
         getOutputs().upToDateWhen(t -> false);
     }
 
     @TaskAction
     void write() {
+        if (getProblem().isPresent()) {
+            throw new GradleException(getProblem().get());
+        }
         File dir = getLaunchesDirectory().get().getAsFile();
-        File argFiles = new File(dir, "classpath");
         for (Entry entry : getEntries().get()) {
-            JsonObject primary =
-                    process(entry.primary, new File(argFiles, entry.topology + ".primary.args"), entry.extraJvmArgs);
+            JsonObject primary = read(entry.primary);
             JsonObject json = new JsonObject()
                     .add("topology", entry.topology)
                     .add("gameDirectory", entry.gameDirectory.getAbsolutePath());
-            String world = worldDirectory(entry.primary.jvmArgs());
+            String world = worldDirectory(strings(primary.get("jvmArgs")));
             if (world != null) {
                 json.add("worldDirectory", world);
             }
@@ -113,12 +107,7 @@ public abstract class StageWrightLaunchSpecsTask extends DefaultTask {
                     .add("leaks", entry.leaks)
                     .add("primary", primary);
             if (entry.companion != null) {
-                json.add(
-                        "companion",
-                        process(
-                                entry.companion,
-                                new File(argFiles, entry.topology + ".companion.args"),
-                                entry.extraJvmArgs));
+                json.add("companion", read(entry.companion));
             }
             File out = new File(dir, entry.topology + ".json");
             try {
@@ -129,6 +118,23 @@ public abstract class StageWrightLaunchSpecsTask extends DefaultTask {
                 throw new UncheckedIOException("cannot write the launch spec " + out, e);
             }
         }
+    }
+
+    private static JsonObject read(File launch) {
+        try {
+            return Json.parse(Files.readString(launch.toPath(), StandardCharsets.UTF_8))
+                    .asObject();
+        } catch (IOException e) {
+            throw new UncheckedIOException("cannot read the launch " + launch, e);
+        }
+    }
+
+    private static List<String> strings(JsonValue array) {
+        List<String> out = new ArrayList<>();
+        if (array != null && array.isArray()) {
+            array.asArray().forEach(v -> out.add(v.isString() ? v.asString() : v.toString()));
+        }
+        return out;
     }
 
     /**
@@ -155,30 +161,5 @@ public abstract class StageWrightLaunchSpecsTask extends DefaultTask {
             }
         }
         return found;
-    }
-
-    private static JsonObject process(CompanionLaunch launch, File classpathArgFile, List<String> extraJvmArgs) {
-        JsonArray jvmArgs = new JsonArray();
-        launch.launchJvmArgs(classpathArgFile).forEach(jvmArgs::add);
-        // Last, so a -D here wins over the same one in the run's own arguments or its loader's argument file.
-        extraJvmArgs.forEach(jvmArgs::add);
-        JsonArray args = new JsonArray();
-        launch.programArgs().forEach(args::add);
-        // Only what the run sets beyond the environment it inherited: the test worker passes that on to the game
-        // anyway, and the rest of it — credentials included — has no business in a file under build/.
-        JsonObject environment = new JsonObject();
-        Map<String, String> inherited = System.getenv();
-        for (Map.Entry<String, String> e : launch.environment().entrySet()) {
-            if (!e.getValue().equals(inherited.get(e.getKey()))) {
-                environment.add(e.getKey(), e.getValue());
-            }
-        }
-        return new JsonObject()
-                .add("java", launch.javaExecutable())
-                .add("jvmArgs", jvmArgs)
-                .add("mainClass", launch.mainClassName())
-                .add("args", args)
-                .add("workingDirectory", launch.workingDirectory().getAbsolutePath())
-                .add("environment", environment);
     }
 }
