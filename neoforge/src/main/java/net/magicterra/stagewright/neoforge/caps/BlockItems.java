@@ -12,9 +12,10 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 /**
  * The inventory of a block, through the item-handler capability rather than through {@code Container}. Every machine in
@@ -44,12 +45,12 @@ public final class BlockItems implements BlockInventory {
 
     @Override
     public int slots(BlockPos pos) {
-        return at(pos, handlers -> require(pos, handlers).getSlots());
+        return at(pos, handlers -> require(pos, handlers).size());
     }
 
     @Override
     public String item(BlockPos pos, int slot) {
-        return at(pos, handlers -> idOf(require(pos, handlers).getStackInSlot(slot)));
+        return at(pos, handlers -> idOf(require(pos, handlers).getResource(slot)));
     }
 
     private static Item item(String itemId) {
@@ -57,23 +58,24 @@ public final class BlockItems implements BlockInventory {
         if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) {
             throw new IllegalStateException("no item is registered as '" + itemId + "'");
         }
-        return BuiltInRegistries.ITEM.get(id);
+        return BuiltInRegistries.ITEM.getValue(id);
     }
 
     @Override
     public int count(BlockPos pos, int slot) {
-        return at(pos, handlers -> require(pos, handlers).getStackInSlot(slot).getCount());
+        return at(pos, handlers -> require(pos, handlers).getAmountAsInt(slot));
     }
 
     @Override
     public List<String> contents(BlockPos pos) {
         return at(pos, handlers -> {
-            IItemHandler handler = require(pos, handlers);
+            ResourceHandler<ItemResource> handler = require(pos, handlers);
             List<String> out = new ArrayList<>();
-            for (int slot = 0; slot < handler.getSlots(); slot++) {
-                ItemStack stack = handler.getStackInSlot(slot);
-                if (!stack.isEmpty()) {
-                    out.add(slot + "=" + stack.getCount() + " " + idOf(stack));
+            for (int slot = 0; slot < handler.size(); slot++) {
+                ItemResource resource = handler.getResource(slot);
+                int amount = handler.getAmountAsInt(slot);
+                if (!resource.isEmpty() && amount > 0) {
+                    out.add(slot + "=" + amount + " " + idOf(resource));
                 }
             }
             return out;
@@ -85,13 +87,17 @@ public final class BlockItems implements BlockInventory {
     public int insert(BlockPos pos, int slot, String itemId, int amount) {
         return at(pos, handlers -> {
             require(pos, handlers);
-            ItemStack stack = new ItemStack(item(itemId), amount);
+            ItemResource resource = ItemResource.of(item(itemId));
             int leftover = amount;
-            for (IItemHandler handler : handlers) {
-                if (slot >= handler.getSlots()) {
+            for (ResourceHandler<ItemResource> handler : handlers) {
+                if (slot >= handler.size()) {
                     continue;
                 }
-                int remaining = handler.insertItem(slot, stack, false).getCount();
+                int remaining;
+                try (Transaction transaction = Transaction.openRoot()) {
+                    remaining = amount - handler.insert(slot, resource, amount, transaction);
+                    transaction.commit();
+                }
                 if (remaining < amount) {
                     return remaining;
                 }
@@ -105,11 +111,16 @@ public final class BlockItems implements BlockInventory {
     public boolean accepts(BlockPos pos, int slot, String itemId) {
         return at(pos, handlers -> {
             require(pos, handlers);
-            ItemStack stack = new ItemStack(item(itemId), 1);
-            for (IItemHandler handler : handlers) {
-                if (slot < handler.getSlots()
-                        && handler.insertItem(slot, stack, true).isEmpty()) {
-                    return true;
+            ItemResource resource = ItemResource.of(item(itemId));
+            for (ResourceHandler<ItemResource> handler : handlers) {
+                if (slot >= handler.size()) {
+                    continue;
+                }
+                // Never committed: the insert is only asked, as a simulated one was.
+                try (Transaction transaction = Transaction.openRoot()) {
+                    if (handler.insert(slot, resource, 1, transaction) == 1) {
+                        return true;
+                    }
                 }
             }
             return false;
@@ -120,11 +131,15 @@ public final class BlockItems implements BlockInventory {
     public int extract(BlockPos pos, int slot, int amount) {
         return at(pos, handlers -> {
             require(pos, handlers);
-            for (IItemHandler handler : handlers) {
-                if (slot >= handler.getSlots()) {
+            for (ResourceHandler<ItemResource> handler : handlers) {
+                if (slot >= handler.size() || handler.getResource(slot).isEmpty()) {
                     continue;
                 }
-                int got = handler.extractItem(slot, amount, false).getCount();
+                int got;
+                try (Transaction transaction = Transaction.openRoot()) {
+                    got = handler.extract(slot, handler.getResource(slot), amount, transaction);
+                    transaction.commit();
+                }
                 if (got > 0) {
                     return got;
                 }
@@ -133,20 +148,20 @@ public final class BlockItems implements BlockInventory {
         });
     }
 
-    private <T> T at(BlockPos pos, Function<List<IItemHandler>, T> work) {
+    private <T> T at(BlockPos pos, Function<List<ResourceHandler<ItemResource>>, T> work) {
         return game.onServer(server -> work.apply(handlers(server.overworld(), pos)));
     }
 
     /** The no-side view first, then the six faces, deduplicated. See {@link BlockEnergy#handlers}. */
     // Identity on purpose: equals() may compare contents.
-    private static List<IItemHandler> handlers(ServerLevel level, BlockPos pos) {
-        List<IItemHandler> out = new ArrayList<>();
-        IItemHandler noSide = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
+    private static List<ResourceHandler<ItemResource>> handlers(ServerLevel level, BlockPos pos) {
+        List<ResourceHandler<ItemResource>> out = new ArrayList<>();
+        ResourceHandler<ItemResource> noSide = level.getCapability(Capabilities.Item.BLOCK, pos, null);
         if (noSide != null) {
             out.add(noSide);
         }
         for (Direction side : Direction.values()) {
-            IItemHandler sided = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, side);
+            ResourceHandler<ItemResource> sided = level.getCapability(Capabilities.Item.BLOCK, pos, side);
             if (sided != null && out.stream().noneMatch(known -> known == sided)) {
                 out.add(sided);
             }
@@ -154,11 +169,11 @@ public final class BlockItems implements BlockInventory {
         return out;
     }
 
-    private static String idOf(ItemStack stack) {
-        return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+    private static String idOf(ItemResource resource) {
+        return BuiltInRegistries.ITEM.getKey(resource.getItem()).toString();
     }
 
-    private static IItemHandler require(BlockPos pos, List<IItemHandler> handlers) {
+    private static ResourceHandler<ItemResource> require(BlockPos pos, List<ResourceHandler<ItemResource>> handlers) {
         if (handlers.isEmpty()) {
             throw new IllegalStateException("the block at " + pos.toShortString() + " exposes no item handler here."
                     + " Use itemhandler.present(pos) to branch instead of asserting.");

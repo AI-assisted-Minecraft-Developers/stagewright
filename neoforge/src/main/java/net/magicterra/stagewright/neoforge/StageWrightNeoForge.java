@@ -28,7 +28,7 @@ public final class StageWrightNeoForge {
         // class references Minecraft/TitleScreen/ConnectScreen, none of which exist on a dedicated
         // server. Naming it here rather than annotating it keeps that boundary visible at the one
         // place it matters.
-        if (FMLEnvironment.dist == Dist.CLIENT) {
+        if (FMLEnvironment.getDist() == Dist.CLIENT) {
             StageWrightClientDirector.install();
         }
     }

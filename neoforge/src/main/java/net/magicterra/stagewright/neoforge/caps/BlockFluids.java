@@ -13,8 +13,9 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 /**
  * The tanks in a block, through the fluid-handler capability. Every tank, pipe, boiler and reactor in every tech mod is
@@ -43,7 +44,7 @@ public final class BlockFluids implements Fluids {
 
     @Override
     public int tanks(BlockPos pos) {
-        return at(pos, handlers -> require(pos, handlers).getTanks());
+        return at(pos, handlers -> require(pos, handlers).size());
     }
 
     @Override
@@ -51,7 +52,7 @@ public final class BlockFluids implements Fluids {
         return at(
                 pos,
                 handlers -> BuiltInRegistries.FLUID
-                        .getKey(require(pos, handlers).getFluidInTank(tank).getFluid())
+                        .getKey(require(pos, handlers).getResource(tank).getFluid())
                         .toString());
     }
 
@@ -60,28 +61,33 @@ public final class BlockFluids implements Fluids {
         if (id == null || !BuiltInRegistries.FLUID.containsKey(id)) {
             throw new IllegalStateException("no fluid is registered as '" + fluidId + "'");
         }
-        return BuiltInRegistries.FLUID.get(id);
+        return BuiltInRegistries.FLUID.getValue(id);
     }
 
     @Override
     public int amount(BlockPos pos, int tank) {
-        return at(pos, handlers -> require(pos, handlers).getFluidInTank(tank).getAmount());
+        return at(pos, handlers -> require(pos, handlers).getAmountAsInt(tank));
     }
 
+    /** For the fluid the tank holds; an empty tank answers for no fluid in particular. */
     @Override
     public int tankCapacity(BlockPos pos, int tank) {
-        return at(pos, handlers -> require(pos, handlers).getTankCapacity(tank));
+        return at(pos, handlers -> {
+            ResourceHandler<FluidResource> handler = require(pos, handlers);
+            return handler.getCapacityAsInt(tank, handler.getResource(tank));
+        });
     }
 
     @Override
     public List<String> contents(BlockPos pos) {
         return at(pos, handlers -> {
-            IFluidHandler handler = require(pos, handlers);
+            ResourceHandler<FluidResource> handler = require(pos, handlers);
             List<String> out = new ArrayList<>();
-            for (int tank = 0; tank < handler.getTanks(); tank++) {
-                FluidStack stack = handler.getFluidInTank(tank);
-                if (!stack.isEmpty()) {
-                    out.add(tank + "=" + stack.getAmount() + " " + BuiltInRegistries.FLUID.getKey(stack.getFluid()));
+            for (int tank = 0; tank < handler.size(); tank++) {
+                FluidResource resource = handler.getResource(tank);
+                int amount = handler.getAmountAsInt(tank);
+                if (!resource.isEmpty() && amount > 0) {
+                    out.add(tank + "=" + amount + " " + BuiltInRegistries.FLUID.getKey(resource.getFluid()));
                 }
             }
             return out;
@@ -93,9 +99,13 @@ public final class BlockFluids implements Fluids {
     public int fill(BlockPos pos, String fluidId, int amount) {
         return at(pos, handlers -> {
             require(pos, handlers);
-            FluidStack stack = new FluidStack(fluid(fluidId), amount);
-            for (IFluidHandler handler : handlers) {
-                int took = handler.fill(stack, IFluidHandler.FluidAction.EXECUTE);
+            FluidResource resource = FluidResource.of(fluid(fluidId));
+            for (ResourceHandler<FluidResource> handler : handlers) {
+                int took;
+                try (Transaction transaction = Transaction.openRoot()) {
+                    took = handler.insert(resource, amount, transaction);
+                    transaction.commit();
+                }
                 if (took > 0) {
                     return took;
                 }
@@ -108,10 +118,13 @@ public final class BlockFluids implements Fluids {
     public boolean accepts(BlockPos pos, String fluidId) {
         return at(pos, handlers -> {
             require(pos, handlers);
-            FluidStack stack = new FluidStack(fluid(fluidId), 1);
-            for (IFluidHandler handler : handlers) {
-                if (handler.fill(stack, IFluidHandler.FluidAction.SIMULATE) > 0) {
-                    return true;
+            FluidResource resource = FluidResource.of(fluid(fluidId));
+            for (ResourceHandler<FluidResource> handler : handlers) {
+                // Never committed: the fill is only asked, as a simulated one was.
+                try (Transaction transaction = Transaction.openRoot()) {
+                    if (handler.insert(resource, 1, transaction) > 0) {
+                        return true;
+                    }
                 }
             }
             return false;
@@ -122,10 +135,13 @@ public final class BlockFluids implements Fluids {
     public int drain(BlockPos pos, String fluidId, int amount) {
         return at(pos, handlers -> {
             require(pos, handlers);
-            FluidStack stack = new FluidStack(fluid(fluidId), amount);
-            for (IFluidHandler handler : handlers) {
-                int gave =
-                        handler.drain(stack, IFluidHandler.FluidAction.EXECUTE).getAmount();
+            FluidResource resource = FluidResource.of(fluid(fluidId));
+            for (ResourceHandler<FluidResource> handler : handlers) {
+                int gave;
+                try (Transaction transaction = Transaction.openRoot()) {
+                    gave = handler.extract(resource, amount, transaction);
+                    transaction.commit();
+                }
                 if (gave > 0) {
                     return gave;
                 }
@@ -134,20 +150,20 @@ public final class BlockFluids implements Fluids {
         });
     }
 
-    private <T> T at(BlockPos pos, Function<List<IFluidHandler>, T> work) {
+    private <T> T at(BlockPos pos, Function<List<ResourceHandler<FluidResource>>, T> work) {
         return game.onServer(server -> work.apply(handlers(server.overworld(), pos)));
     }
 
     /** The no-side view first, then the six faces, deduplicated. See {@link BlockEnergy#handlers}. */
     // Identity on purpose: equals() may compare contents.
-    private static List<IFluidHandler> handlers(ServerLevel level, BlockPos pos) {
-        List<IFluidHandler> out = new ArrayList<>();
-        IFluidHandler noSide = level.getCapability(Capabilities.FluidHandler.BLOCK, pos, null);
+    private static List<ResourceHandler<FluidResource>> handlers(ServerLevel level, BlockPos pos) {
+        List<ResourceHandler<FluidResource>> out = new ArrayList<>();
+        ResourceHandler<FluidResource> noSide = level.getCapability(Capabilities.Fluid.BLOCK, pos, null);
         if (noSide != null) {
             out.add(noSide);
         }
         for (Direction side : Direction.values()) {
-            IFluidHandler sided = level.getCapability(Capabilities.FluidHandler.BLOCK, pos, side);
+            ResourceHandler<FluidResource> sided = level.getCapability(Capabilities.Fluid.BLOCK, pos, side);
             if (sided != null && out.stream().noneMatch(known -> known == sided)) {
                 out.add(sided);
             }
@@ -155,7 +171,7 @@ public final class BlockFluids implements Fluids {
         return out;
     }
 
-    private static IFluidHandler require(BlockPos pos, List<IFluidHandler> handlers) {
+    private static ResourceHandler<FluidResource> require(BlockPos pos, List<ResourceHandler<FluidResource>> handlers) {
         if (handlers.isEmpty()) {
             throw new IllegalStateException("the block at " + pos.toShortString() + " exposes no fluid handler here."
                     + " Use fluids.present(pos) to branch instead of asserting.");

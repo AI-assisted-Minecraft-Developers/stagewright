@@ -10,7 +10,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.energy.IEnergyStorage;
+import net.neoforged.neoforge.transfer.energy.EnergyHandler;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 /**
  * Energy in a block, for any mod that implements NeoForge's energy capability. Mekanism, Thermal, Powah and a hundred
@@ -40,22 +41,35 @@ public final class BlockEnergy implements Energy {
 
     @Override
     public int stored(BlockPos pos) {
-        return required(pos, IEnergyStorage::getEnergyStored);
+        return required(pos, EnergyHandler::getAmountAsInt);
     }
 
     @Override
     public int capacity(BlockPos pos) {
-        return required(pos, IEnergyStorage::getMaxEnergyStored);
+        return required(pos, EnergyHandler::getCapacityAsInt);
     }
 
+    /**
+     * Whether one unit would go in now, asked and rolled back. The handler has no standing yes or no, so a full block
+     * answers false.
+     */
     @Override
     public boolean canReceive(BlockPos pos) {
-        return required(pos, IEnergyStorage::canReceive);
+        return required(pos, handler -> {
+            try (Transaction transaction = Transaction.openRoot()) {
+                return handler.insert(1, transaction) > 0;
+            }
+        });
     }
 
+    /** Whether one unit would come out now, asked and rolled back; an empty block answers false. */
     @Override
     public boolean canExtract(BlockPos pos) {
-        return required(pos, IEnergyStorage::canExtract);
+        return required(pos, handler -> {
+            try (Transaction transaction = Transaction.openRoot()) {
+                return handler.extract(1, transaction) > 0;
+            }
+        });
     }
 
     /** Tries every side — see {@link #handlers}. */
@@ -64,10 +78,14 @@ public final class BlockEnergy implements Energy {
         return at(pos, handlers -> receive(pos, handlers, amount));
     }
 
-    private static int receive(BlockPos pos, List<IEnergyStorage> handlers, int amount) {
+    private static int receive(BlockPos pos, List<EnergyHandler> handlers, int amount) {
         require(pos, handlers);
-        for (IEnergyStorage storage : handlers) {
-            int took = storage.receiveEnergy(amount, false);
+        for (EnergyHandler storage : handlers) {
+            int took;
+            try (Transaction transaction = Transaction.openRoot()) {
+                took = storage.insert(amount, transaction);
+                transaction.commit();
+            }
             if (took > 0) {
                 return took;
             }
@@ -79,8 +97,12 @@ public final class BlockEnergy implements Energy {
     public int extract(BlockPos pos, int amount) {
         return at(pos, handlers -> {
             require(pos, handlers);
-            for (IEnergyStorage storage : handlers) {
-                int gave = storage.extractEnergy(amount, false);
+            for (EnergyHandler storage : handlers) {
+                int gave;
+                try (Transaction transaction = Transaction.openRoot()) {
+                    gave = storage.extract(amount, transaction);
+                    transaction.commit();
+                }
                 if (gave > 0) {
                     return gave;
                 }
@@ -91,15 +113,15 @@ public final class BlockEnergy implements Energy {
 
     @Override
     public int fill(BlockPos pos) {
-        return at(pos, handlers -> receive(pos, handlers, require(pos, handlers).getMaxEnergyStored()));
+        return at(pos, handlers -> receive(pos, handlers, require(pos, handlers).getCapacityAsInt()));
     }
 
-    private <T> T required(BlockPos pos, Function<IEnergyStorage, T> read) {
+    private <T> T required(BlockPos pos, Function<EnergyHandler, T> read) {
         return at(pos, handlers -> read.apply(require(pos, handlers)));
     }
 
     /** {@code work} over the block's handlers, on the server thread. */
-    private <T> T at(BlockPos pos, Function<List<IEnergyStorage>, T> work) {
+    private <T> T at(BlockPos pos, Function<List<EnergyHandler>, T> work) {
         return game.onServer(server -> work.apply(handlers(server.overworld(), pos)));
     }
 
@@ -113,14 +135,14 @@ public final class BlockEnergy implements Energy {
      * one accepts, and stops there.
      */
     // Identity on purpose: equals() may compare contents.
-    static List<IEnergyStorage> handlers(ServerLevel level, BlockPos pos) {
-        List<IEnergyStorage> out = new ArrayList<>();
-        IEnergyStorage noSide = level.getCapability(Capabilities.EnergyStorage.BLOCK, pos, null);
+    static List<EnergyHandler> handlers(ServerLevel level, BlockPos pos) {
+        List<EnergyHandler> out = new ArrayList<>();
+        EnergyHandler noSide = level.getCapability(Capabilities.Energy.BLOCK, pos, null);
         if (noSide != null) {
             out.add(noSide);
         }
         for (Direction side : Direction.values()) {
-            IEnergyStorage sided = level.getCapability(Capabilities.EnergyStorage.BLOCK, pos, side);
+            EnergyHandler sided = level.getCapability(Capabilities.Energy.BLOCK, pos, side);
             if (sided != null && out.stream().noneMatch(known -> known == sided)) {
                 out.add(sided);
             }
@@ -129,7 +151,7 @@ public final class BlockEnergy implements Energy {
     }
 
     /** Absent capability is a failure naming the position, not a null. */
-    private static IEnergyStorage require(BlockPos pos, List<IEnergyStorage> handlers) {
+    private static EnergyHandler require(BlockPos pos, List<EnergyHandler> handlers) {
         if (handlers.isEmpty()) {
             throw new IllegalStateException("the block at " + pos.toShortString() + " offers no energy capability"
                     + " here. Use energy.present(pos) to branch instead of asserting.");
