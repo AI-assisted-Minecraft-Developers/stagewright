@@ -33,6 +33,9 @@ import org.gradle.process.CommandLineArgumentProvider;
  */
 final class CompanionLaunch {
 
+    /** What marks a JVM argument as a reference to a java argument file. */
+    private static final String ARG_FILE_PREFIX = "@";
+
     private final Provider<JavaLauncher> launcher;
 
     private final String executable;
@@ -56,6 +59,9 @@ final class CompanionLaunch {
     private final List<MapProperty<?, ?>> lateEnvironment;
 
     private final List<Toolchain.WorkingDirectory> workingDirectories;
+
+    /** The {@code @file} references whose classpath the loader writes only as its own task runs. */
+    private final List<String> classpathWrittenAtExecution;
 
     private final File fallbackDirectory;
 
@@ -92,7 +98,13 @@ final class CompanionLaunch {
         });
         this.lateEnvironment = new ArrayList<>();
         this.workingDirectories = new ArrayList<>();
+        this.classpathWrittenAtExecution = new ArrayList<>();
         for (Toolchain toolchain : toolchains) {
+            String written = toolchain.classpathWrittenAtExecution(spec);
+            if (written != null) {
+                classpathWrittenAtExecution.add(
+                        ARG_FILE_PREFIX + Path.of(written).toAbsolutePath());
+            }
             lateEnvironment.addAll(toolchain.lateEnvironment(spec));
             Toolchain.WorkingDirectory dir = toolchain.workingDirectory(spec);
             if (dir != null) {
@@ -202,7 +214,13 @@ final class CompanionLaunch {
      */
     List<String> launchJvmArgs(File classpathArgFile) {
         List<String> jvm = new ArrayList<>();
-        jvmArgs().forEach(a -> jvm.add(unescapeArgFileReference(a)));
+        for (String arg : jvmArgs()) {
+            String unescaped = unescapeArgFileReference(arg);
+            // Left out, so the classpath below is this build's and not one an earlier run wrote there.
+            if (!classpathWrittenAtExecution.contains(unescaped)) {
+                jvm.add(unescaped);
+            }
+        }
         if (!alreadyHasClasspath(jvm)) {
             String reference = writeClasspathArgFile(classpathArgFile);
             if (reference != null) {
@@ -256,7 +274,7 @@ final class CompanionLaunch {
         if (arg == null || arg.length() < 2 || arg.charAt(0) != '@') {
             return arg;
         }
-        return "@" + arg.substring(1).replace("\\\\", "\\");
+        return ARG_FILE_PREFIX + arg.substring(1).replace("\\\\", "\\");
     }
 
     /**
@@ -274,7 +292,7 @@ final class CompanionLaunch {
             if ("-cp".equals(arg) || "-classpath".equals(arg) || "--class-path".equals(arg)) {
                 return true;
             }
-            if (arg.startsWith("@")) {
+            if (arg.startsWith(ARG_FILE_PREFIX)) {
                 try {
                     String body = Files.readString(Path.of(arg.substring(1)));
                     if (body.startsWith("-classpath")
@@ -316,7 +334,7 @@ final class CompanionLaunch {
         } catch (IOException e) {
             throw new UncheckedIOException("cannot write the companion classpath argfile " + argFile, e);
         }
-        return "@" + argFile.getAbsolutePath();
+        return ARG_FILE_PREFIX + argFile.getAbsolutePath();
     }
 
     /**
