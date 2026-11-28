@@ -1,6 +1,6 @@
 plugins {
     id 'java-library'
-    id 'fabric-loom'
+    id 'net.fabricmc.fabric-loom'
     id 'stagewright.mod'
     id 'com.gradleup.shadow'
 }
@@ -14,16 +14,19 @@ configurations {
         canBeResolved = true
         canBeConsumed = false
     }
+    // Not `include`: loom nests that into `jar`, which here is only this module's classes.
+    nestedLibraries {
+        canBeResolved = false
+        canBeConsumed = false
+    }
 }
 
 dependencies {
-    minecraft "net.minecraft:minecraft:$rootProject.minecraft_version"
-    mappings loom.officialMojangMappings()
-    modImplementation "net.fabricmc:fabric-loader:$rootProject.fabric_loader_version"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:$rootProject.fabric_api_version"
+    minecraft "com.mojang:minecraft:$rootProject.minecraft_version"
+    implementation "net.fabricmc:fabric-loader:$rootProject.fabric_loader_version"
+    implementation "net.fabricmc.fabric-api:fabric-api:$rootProject.fabric_api_version"
 
-    // api's and common's jars, in Mojang names, go into this mod's jar whole and are remapped with it. Transitive on
-    // the classpath, so the remap sees the WorldDriver classes theirs extend.
+    // api's and common's jars go into this mod's jar whole; the game runs in the names they are built in.
     implementation project(':stagewright-api')
     implementation project(':stagewright-common')
     shadowBundle(project(':stagewright-api')) { transitive = false }
@@ -31,7 +34,7 @@ dependencies {
     shadowBundle "org.yaml:snakeyaml:$rootProject.snakeyaml_version"
 
     // The JUnit Platform the in-game test runner uses, nested (Jar-in-Jar) as libraries.
-    junitPlatformJars.each { include it }
+    junitPlatformJars.each { nestedLibraries it }
 
     testImplementation platform('org.junit:junit-bom:5.11.3')
     testImplementation 'org.junit.jupiter:junit-jupiter'
@@ -77,11 +80,18 @@ processResources {
     }
 }
 
+// `jar` holds this module's own classes, published as `dev` beside api's and common's jars.
+tasks.named('jar', Jar) {
+    archiveClassifier = 'dev'
+    destinationDirectory = layout.buildDirectory.dir('devlibs')
+}
+
 shadowJar {
     configurations = [
         project.configurations.shadowBundle
     ]
-    archiveClassifier = 'dev-shadow'
+    // The mod jar.
+    archiveClassifier = ''
     // api and this module both ship capability providers in META-INF/services; merge them, not keep the last
     // (docs/design/capability-extensions.md). Shadow 9 hands a transformer only the duplicates the strategy keeps.
     filesMatching('META-INF/services/**') {
@@ -95,33 +105,12 @@ shadowJar {
     }
 }
 
-remapJar {
-    inputFile.set shadowJar.archiveFile
-}
+// After the jar is written: loom adds the libraries' metadata and lists them in the jar's fabric.mod.json.
+loom.nestJars(tasks.named('shadowJar'), configurations.nestedLibraries)
 
-// The published artifacts: the remapped jar ships, Loom's named jar of this module's own classes is `dev`.
-ext.shippedJar = tasks.named('remapJar')
+tasks.named('assemble') { dependsOn 'shadowJar' }
+
+// Published as the mod jar and as `dev-shadow` alike: nothing is remapped on a Minecraft without obfuscation.
+ext.shippedJar = tasks.named('shadowJar')
 ext.devJar = tasks.named('jar')
 ext.devShadowJar = tasks.named('shadowJar')
-ext.sourcesJarTask = tasks.named('remapSourcesJar')
-
-// api's and common's plain artifacts: their Mojang-named jars remapped to intermediary. Registered here because
-// this is the project with Loom's mappings.
-[
-    ':stagewright-api',
-    ':stagewright-common'
-].each { path ->
-    evaluationDependsOn(path)
-    def module = project(path)
-    def remap = tasks.register("remap${path.split('-')[1].capitalize()}Jar", net.fabricmc.loom.task.RemapJarTask) {
-        inputFile = module.tasks.named('jar', Jar).flatMap { it.archiveFile }
-        archiveBaseName = module.base.archivesName
-        archiveClassifier = ''
-        destinationDirectory = module.layout.buildDirectory.dir('libs')
-        addNestedDependencies = false
-        // Only what the module compiled against; this project's classpath would compile :stagewright-common first.
-        classpath.setFrom(module.configurations.named('compileClasspath'))
-    }.get() // Created here: realized lazily from the other project's publication, it races this one's tasks.
-    module.tasks.named('assemble') { dependsOn remap }
-    module.publishing.publications.named('mavenJava') { artifact(remap) }
-}

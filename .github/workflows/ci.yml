@@ -29,9 +29,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # 21 for the tooling modules, 25 for Gradle itself and the game; the last one listed is the default.
       - uses: actions/setup-java@v4
         with:
-          java-version: '21'
+          java-version: |
+            21
+            25
           distribution: 'temurin'
 
       - uses: gradle/actions/setup-gradle@v4

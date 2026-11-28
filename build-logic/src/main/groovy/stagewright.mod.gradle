@@ -39,12 +39,12 @@ repositories {
 
 java {
     withSourcesJar()
-    // Compiles and runs the game on 21 whatever JDK runs Gradle itself.
-    toolchain.languageVersion = JavaLanguageVersion.of(21)
+    // Compiles and runs the game on 25 whatever JDK runs Gradle itself.
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
 }
 
 tasks.withType(JavaCompile).configureEach {
-    it.options.release = 21
+    it.options.release = 25
 }
 
 publishing {

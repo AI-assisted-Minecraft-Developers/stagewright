@@ -15,11 +15,8 @@ base {
     archivesName = 'mc_stagewright-common'
 }
 
-// This jar is the Mojang-named one, published as `dev`; the plain artifact is :stagewright-fabric's remap of it.
-tasks.named('jar', Jar) {
-    archiveClassifier = 'dev'
-    destinationDirectory = layout.buildDirectory.dir('devlibs')
-}
+// Nothing is remapped on a Minecraft without obfuscation, so `dev` is the plain jar again.
+ext.shippedJar = tasks.named('jar')
 ext.devJar = tasks.named('jar')
 
 dependencies {
@@ -28,7 +25,7 @@ dependencies {
 
     implementation project(':stagewright-api')
 
-    // The driver, whose API registry the mc.test.* methods register into. `dev`: the plain jar is in intermediary names.
+    // The driver, whose API registry the mc.test.* methods register into.
     implementation "net.magicterra:worlddriver-common:${rootProject.worlddriver_version}:dev"
     // Its api is a module of its own; the `dev` jars declare no dependencies, so name it too.
     implementation "net.magicterra:worlddriver-api:${rootProject.worlddriver_version}:dev"

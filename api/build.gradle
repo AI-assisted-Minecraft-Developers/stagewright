@@ -16,11 +16,8 @@ base {
     archivesName = 'mc_stagewright-api'
 }
 
-// This jar is the Mojang-named one, published as `dev`; the plain artifact is :stagewright-fabric's remap of it.
-tasks.named('jar', Jar) {
-    archiveClassifier = 'dev'
-    destinationDirectory = layout.buildDirectory.dir('devlibs')
-}
+// Nothing is remapped on a Minecraft without obfuscation, so `dev` is the plain jar again.
+ext.shippedJar = tasks.named('jar')
 ext.devJar = tasks.named('jar')
 
 dependencies {
