@@ -16,6 +16,7 @@ import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.OutputFile;
 import org.gradle.api.tasks.TaskAction;
+import org.gradle.work.DisableCachingByDefault;
 
 /**
  * Writes one game's launch — a topology's primary or its companion — as the JSON object a launch spec holds under
@@ -25,6 +26,7 @@ import org.gradle.api.tasks.TaskAction;
  * project's configurations (Loom's JVM arguments carry its runtime classpath), and Gradle 9 lets a task resolve only
  * its own project's.
  */
+@DisableCachingByDefault(because = "a launch names absolute paths on this machine and is rewritten every build")
 public abstract class StageWrightLaunchTask extends DefaultTask {
 
     /** The launch file this task writes. */

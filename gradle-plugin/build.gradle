@@ -37,6 +37,8 @@ dependencies {
     testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine'
     // Gradle 8.x no longer bundles the platform launcher on the test runtime.
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    // Gradle 9's plugin development puts its API on the compile classpath only; the unit tests load plugin classes.
+    testRuntimeOnly gradleApi()
 
     functionalTestImplementation gradleTestKit()
 }

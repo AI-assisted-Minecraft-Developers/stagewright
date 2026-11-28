@@ -20,6 +20,7 @@ import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.OutputDirectory;
 import org.gradle.api.tasks.TaskAction;
+import org.gradle.work.DisableCachingByDefault;
 
 /**
  * Writes {@code <topology>.json} for each topology a test suite may ask for, in the format the test engine reads
@@ -27,6 +28,7 @@ import org.gradle.api.tasks.TaskAction;
  *
  * <p>It reads no run task itself, so it resolves nothing of another project's and stays configuration-cacheable.
  */
+@DisableCachingByDefault(because = "a launch names absolute paths on this machine and is rewritten every build")
 public abstract class StageWrightLaunchSpecsTask extends DefaultTask {
 
     /** One file to write: the topology as the scene spells it, and the launch files behind it. */
