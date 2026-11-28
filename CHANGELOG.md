@@ -12,6 +12,14 @@ does not control, which is the only level that proves a claim about such code).
 
 ## 2026-11-29
 
+### The plugin works with Loom for a Minecraft without obfuscation
+
+Loom's remap-free plugin, the one for Minecraft 26.1 and later, refuses remap configurations, so applying the
+StageWright plugin beside it stopped the build with "Cannot get remap configurations in a non-obfuscated environment".
+Under that Loom the mods a suite's runs get are now plain jars in `stagewrightTestRuntime`, under the run source set's
+runtime classpath, as under ModDevGradle. A Loom that remaps is unchanged. **Compiled**: WorldDriver's build on
+Minecraft 26.1.2 with Loom 1.19.6 configures with it; no suite has run on 26.1 yet.
+
 ### A multi-loader build writes its launch specs on Gradle 9
 
 On Gradle 9, a build with its suites on the root and its runs in loader projects stopped writing the launch specs with

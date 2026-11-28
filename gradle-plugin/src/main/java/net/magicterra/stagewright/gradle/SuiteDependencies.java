@@ -32,21 +32,24 @@ import org.gradle.api.tasks.SourceSet;
  * <p>Loom remaps mod dependencies when its project is evaluated, before this plugin's own hooks there, so
  * {@value #RUNTIME} is added to every loom project as loom is applied, empty unless that project is a suite's loader,
  * and its defaults are filled in as loom resolves it, by which time the suites are configured. Its source set is the
- * run source set, so {@code runClient}, which starts from {@code main}, goes without both mods. Under ModDevGradle the
- * mods are plain jars in {@value #MOD_DEV_RUNTIME}, under the run source set's runtime classpath.
+ * run source set, so {@code runClient}, which starts from {@code main}, goes without both mods. Where nothing is
+ * remapped, under ModDevGradle and under a loom for a Minecraft without obfuscation, the mods are plain jars in
+ * {@value #PLAIN_RUNTIME}, under the run source set's runtime classpath.
  */
 final class SuiteDependencies {
 
     static final String RUNTIME = "modStagewrightTestRuntime";
 
-    /** {@value #RUNTIME}'s counterpart under ModDevGradle, which needs no remapping: NeoForge runs in Mojang names. */
-    static final String MOD_DEV_RUNTIME = "stagewrightTestRuntime";
+    /** {@value #RUNTIME}'s counterpart where the game runs in the names the mods are built in, as NeoForge does. */
+    static final String PLAIN_RUNTIME = "stagewrightTestRuntime";
 
     static final String COMPILE = "stagewrightTestCompile";
 
     private static final String RUN_SOURCE_SETS = "stagewright.runSourceSets";
 
-    private static final String[] LOOM_PLUGINS = {"dev.architectury.loom", "fabric-loom", "net.fabricmc.fabric-loom"};
+    private static final String[] LOOM_PLUGINS = {
+        "dev.architectury.loom", "fabric-loom", "net.fabricmc.fabric-loom", "net.fabricmc.fabric-loom-remap"
+    };
 
     private static final String MOD_DEV_PLUGIN = "net.neoforged.moddev";
 
@@ -65,14 +68,19 @@ final class SuiteDependencies {
             for (String id : LOOM_PLUGINS) {
                 p.getPluginManager().withPlugin(id, applied -> {
                     if (done.add(p)) {
-                        runtimeMods(p, tests);
+                        Object loom = p.getExtensions().getByName("loom");
+                        if (remaps(loom)) {
+                            runtimeMods(p, tests);
+                        } else {
+                            plainRuntime(p, tests, suite -> loaderName(loom, p, suite), "worlddriver-fabric");
+                        }
                         compileConfiguration(p, tests);
                     }
                 });
             }
             p.getPluginManager().withPlugin(MOD_DEV_PLUGIN, applied -> {
                 if (done.add(p)) {
-                    modDevRuntime(p, tests);
+                    plainRuntime(p, tests, suite -> "neoforge", "worlddriver-neoforge");
                     compileConfiguration(p, tests);
                 }
             });
@@ -81,10 +89,10 @@ final class SuiteDependencies {
 
     /**
      * Puts the plugin's configurations under the run source set: {@value #COMPILE} compile-only, since at run time both
-     * apis are inside the mods, and under ModDevGradle {@value #MOD_DEV_RUNTIME} runtime-only.
+     * apis are inside the mods, and where nothing is remapped {@value #PLAIN_RUNTIME} runtime-only.
      */
     static void attach(Project loader, StageWrightTestSuite suite, SourceSet source) {
-        Configuration runtime = loader.getConfigurations().findByName(MOD_DEV_RUNTIME);
+        Configuration runtime = loader.getConfigurations().findByName(PLAIN_RUNTIME);
         if (runtime != null) {
             loader.getConfigurations()
                     .getByName(source.getRuntimeOnlyConfigurationName())
@@ -155,22 +163,39 @@ final class SuiteDependencies {
     }
 
     /**
-     * Under ModDevGradle, a plain configuration the run source set's runtime classpath extends: the mods are on the
-     * same classpath as the project's own, so Gradle settles a library both declare without help.
+     * Where nothing is remapped, a plain configuration the run source set's runtime classpath extends: the mods are on
+     * the same classpath as the project's own, so Gradle settles a library both declare without help.
      */
-    private static void modDevRuntime(Project project, NamedDomainObjectContainer<StageWrightTestSuite> tests) {
-        Configuration existing = project.getConfigurations().findByName(MOD_DEV_RUNTIME);
+    private static void plainRuntime(
+            Project project,
+            NamedDomainObjectContainer<StageWrightTestSuite> tests,
+            Function<StageWrightTestSuite, String> loaderOf,
+            String worldDriverModule) {
+        Configuration existing = project.getConfigurations().findByName(PLAIN_RUNTIME);
         if (existing != null) {
-            runtimeDefaults(project, existing, tests, suite -> "neoforge");
+            runtimeDefaults(project, existing, tests, loaderOf);
             return;
         }
-        project.getConfigurations().create(MOD_DEV_RUNTIME, c -> {
+        project.getConfigurations().create(PLAIN_RUNTIME, c -> {
             c.setDescription("The mods StageWright's generated runs get: StageWright's and WorldDriver's by default.");
             c.setCanBeConsumed(false);
             c.setCanBeResolved(false);
-            runtimeDefaults(project, c, tests, suite -> "neoforge");
+            runtimeDefaults(project, c, tests, loaderOf);
         });
-        constrainWorldDriver(project, MOD_DEV_RUNTIME, "worlddriver-neoforge");
+        constrainWorldDriver(project, PLAIN_RUNTIME, worldDriverModule);
+    }
+
+    /**
+     * Whether this loom remaps the game and its mods. A loom for a Minecraft without obfuscation does not, and refuses
+     * remap configurations outright; a loom from before that existed has no way to say so and always remaps.
+     */
+    private static boolean remaps(Object loom) {
+        try {
+            loom.getClass().getMethod("disableObfuscation");
+        } catch (NoSuchMethodException e) {
+            return true;
+        }
+        return !Boolean.TRUE.equals(InvokerHelper.invokeMethod(loom, "disableObfuscation", null));
     }
 
     /**
