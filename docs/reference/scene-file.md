@@ -12,7 +12,7 @@ world:
   structures: false
   gamemode: survival
   difficulty: easy
-  gamerules: { keepInventory: true, randomTickSpeed: 0 }
+  gamerules: { keep_inventory: true, random_tick_speed: 0 }
   datapacks:
     enable: [minecraft:trade_rebalance]
     disable: []
@@ -155,13 +155,13 @@ Undeclared, these are the quiet world, never the game's own default:
 | Key | Default | Meaning |
 |---|---|---|
 | `time.at` | `midnight` | `day` (1000), `noon` (6000), `night` (13000), `midnight` (18000), or a tick of the day |
-| `time.frozen` | true | `doDaylightCycle` off |
+| `time.frozen` | true | `advance_time` off |
 | `weather.clear` | true | false: rain |
 | `weather.thunder` | false | true: thunder, which is rain too |
-| `weather.frozen` | true | `doWeatherCycle` off |
-| `mobSpawning` | false | `doMobSpawning` |
+| `weather.frozen` | true | `advance_weather` off |
+| `mobSpawning` | false | `spawn_mobs` |
 | `tickRate` | the game's | ticks per second |
-| `gamerules` | none | rule id to `true`, `false` or a whole number; applied last, so a rule named here wins over one the settings above imply |
+| `gamerules` | none | rule id (`keep_inventory` or `minecraft:keep_inventory`) to `true`, `false` or a whole number; applied last, so a rule named here wins over one the settings above imply |
 
 The engine prints every setting a scene runs with, declared or not, as a report entry named `world` on the scene.
 A test changing any of these for itself uses `game.override(…)` under the matching lock instead, and is put back when it

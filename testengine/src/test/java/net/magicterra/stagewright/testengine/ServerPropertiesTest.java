@@ -98,7 +98,7 @@ class ServerPropertiesTest {
         Path existing = temp.resolve("server.properties");
         String content = "server-port=1\n# kept as is\n";
         Files.writeString(existing, content);
-        SceneRun.writeServerProperties(existing, world("  gamerules: { doFireTick: false }\n"));
+        SceneRun.writeServerProperties(existing, world("  gamerules: { spread_vines: false }\n"));
         assertEquals(content, Files.readString(existing));
 
         Path absent = temp.resolve("none/server.properties");

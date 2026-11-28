@@ -66,7 +66,7 @@ class SceneFileTest {
                   structures: false
                   gamemode: survival
                   difficulty: easy
-                  gamerules: { keepInventory: true, randomTickSpeed: 0 }
+                  gamerules: { keep_inventory: true, random_tick_speed: 0 }
                   datapacks:
                     enable: [minecraft:trade_rebalance]
                     disable: []
@@ -80,7 +80,7 @@ class SceneFileTest {
         assertEquals(Boolean.FALSE, w.structures());
         assertEquals("survival", w.gamemode());
         assertEquals("easy", w.difficulty());
-        assertEquals(Map.of("keepInventory", true, "randomTickSpeed", 0), w.gamerules());
+        assertEquals(Map.of("keep_inventory", true, "random_tick_speed", 0), w.gamerules());
         assertEquals(List.of("minecraft:trade_rebalance"), w.enablePacks());
         assertEquals(List.of(), w.disablePacks());
         assertEquals(6000L, w.time());
@@ -107,8 +107,8 @@ class SceneFileTest {
                 w.serverProperties());
 
         String json = w.runtimeJson();
-        assertTrue(json.contains("\"keepInventory\":true"), json);
-        assertTrue(json.contains("\"randomTickSpeed\":0"), json);
+        assertTrue(json.contains("\"keep_inventory\":true"), json);
+        assertTrue(json.contains("\"random_tick_speed\":0"), json);
         assertTrue(json.contains("\"time\":6000"), json);
         assertTrue(json.contains("\"timeFrozen\":true"), json);
         assertTrue(json.contains("\"raining\":true"), json);
@@ -142,7 +142,7 @@ class SceneFileTest {
 
     @Test
     void onlyRuntimeKeysDoNotCreateAWorld() throws IOException {
-        SceneFile.World w = load("topology: t\nworld:\n  gamerules: { doFireTick: false }\n")
+        SceneFile.World w = load("topology: t\nworld:\n  gamerules: { spread_vines: false }\n")
                 .world();
         assertFalse(w.createsWorld());
         assertTrue(w.serverProperties().isEmpty());
@@ -178,7 +178,7 @@ class SceneFileTest {
 
     @Test
     void aGameRuleThatIsNotABooleanOrANumberIsRefused() {
-        refuses("  gamerules: { keepInventory: \"yes\" }\n", "keepInventory");
+        refuses("  gamerules: { keep_inventory: \"yes\" }\n", "keep_inventory");
     }
 
     @Test

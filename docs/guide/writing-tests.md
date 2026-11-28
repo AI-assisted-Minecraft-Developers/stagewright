@@ -513,8 +513,8 @@ What a script changes outside what it leased, it undoes with `t.afterTest(fn)`, 
 still use them. Several run last first; one that throws fails the test, and the others still run.
 
 ```javascript
-t.call('mc.action.runCommand', { cmd: 'gamerule doFireTick false' });
-t.afterTest(() => t.call('mc.action.runCommand', { cmd: 'gamerule doFireTick true' }));
+t.call('mc.action.runCommand', { cmd: 'gamerule fire_spread_radius_around_player 0' });
+t.afterTest(() => t.call('mc.action.runCommand', { cmd: 'gamerule fire_spread_radius_around_player 128' }));
 ```
 
 ### YAML
