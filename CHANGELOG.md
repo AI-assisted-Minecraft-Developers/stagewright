@@ -10,6 +10,17 @@ does not control, which is the only level that proves a claim about such code).
 
 ---
 
+## 2026-11-29
+
+### A suite on the root gives its loader project the default mods on Gradle 9
+
+On Gradle 9, a build with its suites on the root and its runs in a loader project, as with `loaderProject = ':fabric'`,
+started its games without StageWright's mod, so a joining client sat on the title screen until the stall watch ended it,
+and the tests compiled without the default JUnit Jupiter. The plugin found the suite of a loader project by comparing
+project objects, and Gradle 9 hands each project its own view of another, so none matched. It compares them by path
+now. **Compiled**: the functional tests run on Gradle 8.14 and 9.9.2, and the suite-on-the-root case fails on 9.9.2
+without the path comparison.
+
 ## 2026-11-28
 
 ### A joining client no longer waits forever on Mojang before it dials

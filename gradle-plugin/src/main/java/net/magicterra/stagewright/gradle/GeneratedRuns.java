@@ -190,7 +190,7 @@ final class GeneratedRuns {
         // The plugin's own project is in its afterEvaluate already, and another one nested there would be one level
         // too deep: ModDevGradle wires DevLaunch onto a run's classpath from an afterEvaluate of its own, which
         // Gradle then drops without a word, and the game dies on ClassNotFoundException: net.neoforged.devlaunch.Main.
-        if (loader == plugin || loader.getState().getExecuted()) {
+        if (sameProject(loader, plugin) || loader.getState().getExecuted()) {
             declareNow(loader, suite);
         } else {
             loader.afterEvaluate(p -> declareNow(p, suite));
@@ -356,14 +356,21 @@ final class GeneratedRuns {
     }
 
     /** The suite generating runs in {@code project}, or null. */
-    // Identity on purpose: the project object Gradle hands in is the one the loader lookup returns.
     static StageWrightTestSuite suiteOf(Project project, Iterable<StageWrightTestSuite> suites) {
         for (StageWrightTestSuite suite : suites) {
-            if (generates(suite) && loader(project, suite) == project) {
+            if (generates(suite) && sameProject(loader(project, suite), project)) {
                 return suite;
             }
         }
         return null;
+    }
+
+    /**
+     * By path, never by identity: Gradle 9 hands each project that reaches another one its own view of it, so the
+     * object {@code allprojects} passes and the one {@code findProject} returns differ for the same project.
+     */
+    static boolean sameProject(Project a, Project b) {
+        return a.getPath().equals(b.getPath());
     }
 
     /** The suite as the build names it in an error message. */
