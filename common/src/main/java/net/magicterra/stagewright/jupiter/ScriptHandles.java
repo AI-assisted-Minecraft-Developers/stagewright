@@ -24,7 +24,7 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.GameRules;
@@ -309,7 +309,7 @@ final class ScriptHandles {
         out.put(DIMENSION, plot.dimension().location().toString());
         out.put("origin", position(plot.origin()));
         out.put("structure", (Scripting.Function) a -> {
-            ResourceLocation id = arg(a, 0) instanceof String s ? ResourceLocation.tryParse(s) : null;
+            Identifier id = arg(a, 0) instanceof String s ? Identifier.tryParse(s) : null;
             if (id == null) {
                 throw new IllegalArgumentException("structure(id, x, y, z): id is a structure template's id");
             }
@@ -524,7 +524,7 @@ final class ScriptHandles {
     }
 
     static ResourceKey<Level> dimension(Object id) {
-        ResourceLocation location = id instanceof String s ? ResourceLocation.tryParse(s) : null;
+        Identifier location = id instanceof String s ? Identifier.tryParse(s) : null;
         if (location == null) {
             throw new IllegalArgumentException("a dimension is its id, but was " + Expectations.show(id));
         }
@@ -541,7 +541,7 @@ final class ScriptHandles {
 
     /** Loud on a miss: the registry's own answer for an unknown id is its default, air or nothing. */
     private static <T> T lookup(Registry<T> registry, Object id, String what) {
-        ResourceLocation location = id instanceof String s ? ResourceLocation.tryParse(s) : null;
+        Identifier location = id instanceof String s ? Identifier.tryParse(s) : null;
         if (location == null) {
             throw new IllegalArgumentException("a " + what + " is its id, but was " + Expectations.show(id));
         }

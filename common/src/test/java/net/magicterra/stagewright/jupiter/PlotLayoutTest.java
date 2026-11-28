@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.TreeMap;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.junit.jupiter.api.Test;
@@ -16,9 +16,9 @@ import org.junit.jupiter.api.Test;
 class PlotLayoutTest {
 
     private static final ResourceKey<Level> OVERWORLD =
-            ResourceKey.create(Registries.DIMENSION, ResourceLocation.withDefaultNamespace("overworld"));
+            ResourceKey.create(Registries.DIMENSION, Identifier.withDefaultNamespace("overworld"));
     private static final ResourceKey<Level> NETHER =
-            ResourceKey.create(Registries.DIMENSION, ResourceLocation.withDefaultNamespace("the_nether"));
+            ResourceKey.create(Registries.DIMENSION, Identifier.withDefaultNamespace("the_nether"));
 
     @Test
     void aStretchIsTheWidthAndItsGapInWholeChunks() {

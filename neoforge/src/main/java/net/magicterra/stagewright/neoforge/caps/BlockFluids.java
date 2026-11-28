@@ -9,7 +9,7 @@ import net.magicterra.stagewright.test.Game;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -56,7 +56,7 @@ public final class BlockFluids implements Fluids {
     }
 
     private static Fluid fluid(String fluidId) {
-        ResourceLocation id = ResourceLocation.tryParse(fluidId);
+        Identifier id = Identifier.tryParse(fluidId);
         if (id == null || !BuiltInRegistries.FLUID.containsKey(id)) {
             throw new IllegalStateException("no fluid is registered as '" + fluidId + "'");
         }

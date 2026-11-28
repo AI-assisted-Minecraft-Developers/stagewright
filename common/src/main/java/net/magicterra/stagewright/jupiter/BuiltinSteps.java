@@ -7,7 +7,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -173,7 +173,7 @@ final class BuiltinSteps {
     }
 
     private static Item item(Object id) {
-        ResourceLocation location = id instanceof String s ? ResourceLocation.tryParse(s) : null;
+        Identifier location = id instanceof String s ? Identifier.tryParse(s) : null;
         if (location == null) {
             throw new IllegalArgumentException("an item is its id, not " + Expectations.show(id));
         }

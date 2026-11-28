@@ -12,12 +12,12 @@ import net.fabricmc.loader.api.ModContainer;
 import net.magicterra.stagewright.StageWrightCommon;
 import net.magicterra.stagewright.capability.Mods;
 import net.magicterra.stagewright.driver.LogCapture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Fabric entry point: connects {@code StageWrightCommon}'s server hooks to Fabric's lifecycle events. */
 public final class StageWrightFabric implements ModInitializer {
-    private static final ResourceLocation BEFORE_DRIVER =
-            ResourceLocation.fromNamespaceAndPath("mc_testkit", "before_driver");
+    private static final Identifier BEFORE_DRIVER =
+            Identifier.fromNamespaceAndPath("mc_testkit", "before_driver");
 
     @Override
     public void onInitialize() {

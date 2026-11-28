@@ -18,7 +18,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
@@ -229,7 +229,7 @@ final class PlotImpl implements Plot, ExtensionContext.Store.CloseableResource {
     }
 
     @Override
-    public Plot structure(ResourceLocation id, int x, int y, int z) {
+    public Plot structure(Identifier id, int x, int y, int z) {
         return place(
                 server -> server.getStructureManager()
                         .get(id)

@@ -10,13 +10,13 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.magicterra.stagewright.test.Body;
 import net.magicterra.stagewright.test.Game;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.NonNullList;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.ContainerSynchronizer;
+import net.minecraft.world.inventory.RemoteSlot;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
@@ -55,8 +55,14 @@ public final class Menus {
     private static final ContainerSynchronizer SILENT = new ContainerSynchronizer() {
         @Override
         public void sendInitialData(
-                AbstractContainerMenu menu, NonNullList<ItemStack> items, ItemStack carried, int[] data) {
+                AbstractContainerMenu menu, List<ItemStack> items, ItemStack carried, int[] data) {
             // Silent by design: no client is listening for this menu.
+        }
+
+        @Override
+        public RemoteSlot createSlot() {
+            // No client holds a copy of any slot to compare against.
+            return RemoteSlot.PLACEHOLDER;
         }
 
         @Override
@@ -103,7 +109,7 @@ public final class Menus {
     public Menus openAt(Body body, BlockPos pos) {
         registerClose(body);
         body.runOnServer(player -> {
-            ServerLevel level = player.server.overworld();
+            ServerLevel level = player.level().getServer().overworld();
             BlockState state = level.getBlockState(pos);
             MenuProvider provider = providerAt(level, pos);
             if (provider == null) {
@@ -222,9 +228,9 @@ public final class Menus {
         return click(body, slot, 0, "pickup");
     }
 
-    /** Click a slot with an explicit button and click type, a vanilla {@link ClickType} name in lower case. */
+    /** Click a slot with an explicit button and click type, a vanilla {@link ContainerInput} name in lower case. */
     public Menus click(Body body, int slot, int button, String clickType) {
-        ClickType type = clickTypeOf(clickType);
+        ContainerInput type = clickTypeOf(clickType);
         body.runOnServer(player -> {
             AbstractContainerMenu menu = require(body, player);
             slotAt(body, player, slot); // bounds-checked with this facet's message
@@ -331,16 +337,16 @@ public final class Menus {
         });
     }
 
-    private static ClickType clickTypeOf(String name) {
+    private static ContainerInput clickTypeOf(String name) {
         if (name != null) {
-            for (ClickType candidate : ClickType.values()) {
+            for (ContainerInput candidate : ContainerInput.values()) {
                 if (candidate.name().equalsIgnoreCase(name)) {
                     return candidate;
                 }
             }
         }
         List<String> names = new ArrayList<>();
-        for (ClickType candidate : ClickType.values()) {
+        for (ContainerInput candidate : ContainerInput.values()) {
             names.add(candidate.name().toLowerCase(Locale.ROOT));
         }
         throw new IllegalStateException(

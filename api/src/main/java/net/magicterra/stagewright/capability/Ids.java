@@ -3,7 +3,7 @@ package net.magicterra.stagewright.capability;
 import java.util.List;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
@@ -34,12 +34,12 @@ final class Ids {
      * malformed id, it is a well-formed id for something that does not exist, and telling someone "no such item" when
      * the real problem is a capital letter sends them looking in the wrong place.
      */
-    static ResourceLocation location(String id, String what) {
+    static Identifier location(String id, String what) {
         if (id == null || id.isBlank()) {
             throw new IllegalStateException(
                     "a " + what + " id is required, but the test passed " + (id == null ? "null" : "an empty string"));
         }
-        ResourceLocation parsed = ResourceLocation.tryParse(id);
+        Identifier parsed = Identifier.tryParse(id);
         if (parsed == null) {
             throw new IllegalStateException("'" + id + "' is not a valid " + what + " id — ids are"
                     + " namespace:path, lowercase, e.g. 'minecraft:diamond'."
@@ -55,7 +55,7 @@ final class Ids {
      * and {@code allthemodium:unobtanium_ingot} is invisible in a diff and obvious in a candidate list.
      */
     static <T> T require(Registry<T> registry, String id, String what) {
-        ResourceLocation key = location(id, what);
+        Identifier key = location(id, what);
         // containsKey, NOT a null check on get(). BuiltInRegistries.ITEM and BLOCK are DEFAULTED
         // registries: get() answers minecraft:air for anything unregistered, so a null check never
         // fires and a typo sails through as an empty ItemStack. Downstream that reads as a give that
@@ -65,7 +65,7 @@ final class Ids {
         if (!registry.containsKey(key)) {
             throw new IllegalStateException("no " + what + " is registered as '" + key + "'" + suggest(registry, key));
         }
-        return registry.get(key);
+        return registry.getValue(key);
     }
 
     /**
@@ -94,7 +94,7 @@ final class Ids {
 
     /** The registry id of an item, as a string, for handing back to a scene. */
     static String idOf(Item item) {
-        ResourceLocation key = BuiltInRegistries.ITEM.getKey(item);
+        Identifier key = BuiltInRegistries.ITEM.getKey(item);
         return key == null ? "<unregistered>" : key.toString();
     }
 
@@ -114,14 +114,14 @@ final class Ids {
      * most likely to get right and the path is where the typo lives. Empty when nothing is close, so an id that is
      * simply from an absent mod produces a short message instead of an irrelevant list.
      */
-    private static <T> String suggest(Registry<T> registry, ResourceLocation wanted) {
+    private static <T> String suggest(Registry<T> registry, Identifier wanted) {
         String path = wanted.getPath().toLowerCase(java.util.Locale.ROOT);
         List<String> near = registry.keySet().stream()
                 .filter(k -> {
                     String other = k.getPath().toLowerCase(java.util.Locale.ROOT);
                     return other.contains(path) || path.contains(other);
                 })
-                .map(ResourceLocation::toString)
+                .map(Identifier::toString)
                 .sorted()
                 .limit(SUGGESTIONS)
                 .toList();

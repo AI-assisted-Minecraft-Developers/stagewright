@@ -25,7 +25,7 @@ import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.RegistryOps;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
@@ -152,7 +152,7 @@ final class RecipeGraph {
     Counted count() {
         Map<String, Integer> byType = new LinkedHashMap<>();
         for (RecipeHolder<?> holder : byId.values()) {
-            ResourceLocation type =
+            Identifier type =
                     BuiltInRegistries.RECIPE_TYPE.getKey(holder.value().getType());
             byType.merge(type == null ? "?" : type.toString(), 1, Integer::sum);
         }
@@ -296,7 +296,7 @@ final class RecipeGraph {
 
     /** A registered item's canonical id; the registry is defaulted, so an unknown id must not read as air. */
     private static String item(String itemId) {
-        ResourceLocation id = ResourceLocation.tryParse(itemId);
+        Identifier id = Identifier.tryParse(itemId);
         if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) {
             throw ApiException.invalidParam("/item", ApiIssue.Code.INVALID_VALUE, "no item is registered as " + itemId);
         }
@@ -319,7 +319,7 @@ final class RecipeGraph {
     }
 
     private static String idOf(Item item) {
-        ResourceLocation key = BuiltInRegistries.ITEM.getKey(item);
+        Identifier key = BuiltInRegistries.ITEM.getKey(item);
         return key == null ? "<unregistered>" : key.toString();
     }
 
@@ -365,7 +365,7 @@ final class RecipeGraph {
     }
 
     private static String typeOf(Recipe<?> recipe) {
-        ResourceLocation key = BuiltInRegistries.RECIPE_SERIALIZER.getKey(recipe.getSerializer());
+        Identifier key = BuiltInRegistries.RECIPE_SERIALIZER.getKey(recipe.getSerializer());
         return key == null ? "?" : key.toString();
     }
 
@@ -432,7 +432,7 @@ final class RecipeGraph {
                 }
                 continue;
             }
-            ResourceLocation location = ResourceLocation.tryParse(text);
+            Identifier location = Identifier.tryParse(text);
             if (location == null || !BuiltInRegistries.ITEM.containsKey(location)) {
                 continue;
             }
@@ -459,7 +459,7 @@ final class RecipeGraph {
     }
 
     private static List<String> itemsInTag(String tagId) {
-        ResourceLocation location = ResourceLocation.tryParse(tagId);
+        Identifier location = Identifier.tryParse(tagId);
         if (location == null) {
             return List.of();
         }

@@ -9,7 +9,7 @@ import java.nio.file.Path;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 
@@ -55,10 +55,10 @@ public interface Plot {
      * structure block saved — with its minimum corner at relative {@code (x, y, z)}, entities included. Refuses a
      * template the game does not have or one that does not fit in the plot.
      */
-    Plot structure(ResourceLocation id, int x, int y, int z);
+    Plot structure(Identifier id, int x, int y, int z);
 
     /**
-     * {@link #structure(ResourceLocation, int, int, int)} from a structure file, compressed NBT as a structure block
+     * {@link #structure(Identifier, int, int, int)} from a structure file, compressed NBT as a structure block
      * saves it.
      */
     Plot structure(Path file, int x, int y, int z);

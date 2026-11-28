@@ -36,7 +36,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRule;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.storage.ServerLevelData;
@@ -346,24 +346,13 @@ final class GameImpl implements Game {
     }
 
     @Override
-    public void override(GameRules.Key<GameRules.BooleanValue> rule, boolean value) {
+    public <T> void override(GameRule<T> rule, T value) {
         TestScope scope = TestScope.current("game.override");
-        scope.require(Locks.WORLD_RULES, "Locks.WORLD_RULES", "game.override(" + rule.getId() + ")");
+        scope.require(Locks.WORLD_RULES, "Locks.WORLD_RULES", "game.override(" + rule.id() + ")");
         runOnServer(s -> {
-            boolean old = s.getGameRules().getRule(rule).get();
-            s.getGameRules().getRule(rule).set(value, s);
-            scope.onEnd(at -> at.getGameRules().getRule(rule).set(old, at));
-        });
-    }
-
-    @Override
-    public void override(GameRules.Key<GameRules.IntegerValue> rule, int value) {
-        TestScope scope = TestScope.current("game.override");
-        scope.require(Locks.WORLD_RULES, "Locks.WORLD_RULES", "game.override(" + rule.getId() + ")");
-        runOnServer(s -> {
-            int old = s.getGameRules().getRule(rule).get();
-            s.getGameRules().getRule(rule).set(value, s);
-            scope.onEnd(at -> at.getGameRules().getRule(rule).set(old, at));
+            T old = s.getGlobalGameRules().get(rule);
+            s.getGlobalGameRules().set(rule, value, s);
+            scope.onEnd(at -> at.getGlobalGameRules().set(rule, old, at));
         });
     }
 

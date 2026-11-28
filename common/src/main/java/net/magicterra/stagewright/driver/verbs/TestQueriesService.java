@@ -45,7 +45,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.PlayerAdvancements;
 import net.minecraft.server.level.ServerLevel;
@@ -122,7 +122,7 @@ final class TestQueriesService implements TestQueriesApi {
     }
 
     private static LootTable lootTable(MinecraftServer server, String id) {
-        ResourceLocation location = ResourceLocation.tryParse(id);
+        Identifier location = Identifier.tryParse(id);
         if (location == null) {
             throw ApiException.invalidParam("/table", ApiIssue.Code.INVALID_VALUE, id + " is not a resource id");
         }
@@ -231,7 +231,7 @@ final class TestQueriesService implements TestQueriesApi {
     }
 
     private static AdvancementHolder advancement(MinecraftServer server, String id) {
-        ResourceLocation location = ResourceLocation.tryParse(id);
+        Identifier location = Identifier.tryParse(id);
         AdvancementHolder holder =
                 location == null ? null : server.getAdvancements().get(location);
         if (holder == null) {
@@ -255,7 +255,7 @@ final class TestQueriesService implements TestQueriesApi {
                             new BlockPos(a.pos().x(), a.pos().y(), a.pos().z());
                     Registry<Structure> registry = structureRegistry(level);
                     List<String> out = new ArrayList<>();
-                    for (ResourceLocation id : registry.keySet()) {
+                    for (Identifier id : registry.keySet()) {
                         Structure structure = registry.get(id);
                         if (structure == null) {
                             continue;
@@ -330,10 +330,10 @@ final class TestQueriesService implements TestQueriesApi {
     }
 
     /** {@code ids} in {@code namespace}, or all of them, sorted. */
-    private static List<String> listed(Collection<ResourceLocation> ids, Optional<String> namespace) {
+    private static List<String> listed(Collection<Identifier> ids, Optional<String> namespace) {
         return ids.stream()
                 .filter(id -> namespace.isEmpty() || id.getNamespace().equals(namespace.get()))
-                .map(ResourceLocation::toString)
+                .map(Identifier::toString)
                 .sorted()
                 .toList();
     }
@@ -370,8 +370,8 @@ final class TestQueriesService implements TestQueriesApi {
         return level.registryAccess().registryOrThrow(Registries.STRUCTURE);
     }
 
-    private static ResourceLocation structureId(String id) {
-        ResourceLocation location = ResourceLocation.tryParse(id);
+    private static Identifier structureId(String id) {
+        Identifier location = Identifier.tryParse(id);
         if (location == null) {
             throw ApiException.invalidParam("/id", ApiIssue.Code.INVALID_VALUE, id + " is not a resource id");
         }
@@ -443,7 +443,7 @@ final class TestQueriesService implements TestQueriesApi {
         if (dimension.isEmpty()) {
             return server.overworld();
         }
-        ResourceKey<Level> key = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(dimension.get()));
+        ResourceKey<Level> key = ResourceKey.create(Registries.DIMENSION, Identifier.parse(dimension.get()));
         ServerLevel level = server.getLevel(key);
         if (level == null) {
             throw ApiException.invalidParam(

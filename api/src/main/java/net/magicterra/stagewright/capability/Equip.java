@@ -12,7 +12,7 @@ import net.magicterra.stagewright.test.Body;
 import net.magicterra.stagewright.test.Game;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -141,8 +141,8 @@ public final class Equip {
      */
     public double attribute(Body body, String attributeId) {
         return body.onServer(player -> {
-            ResourceLocation id = Ids.location(attributeId, "attribute");
-            Optional<Holder.Reference<Attribute>> holder = BuiltInRegistries.ATTRIBUTE.getHolder(id);
+            Identifier id = Ids.location(attributeId, "attribute");
+            Optional<Holder.Reference<Attribute>> holder = BuiltInRegistries.ATTRIBUTE.get(id);
             if (holder.isEmpty()) {
                 throw new IllegalStateException("no attribute is registered as '" + id + "'");
             }

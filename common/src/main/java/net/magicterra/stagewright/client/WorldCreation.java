@@ -13,7 +13,7 @@ import java.util.function.Function;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.level.DataPackConfig;
@@ -72,7 +72,7 @@ record WorldCreation(
                 false);
         ResourceKey<WorldPreset> preset = ResourceKey.create(
                 Registries.WORLD_PRESET,
-                ResourceLocation.parse(presetId(p.getProperty("level-type", "minecraft:normal"))));
+                Identifier.parse(presetId(p.getProperty("level-type", "minecraft:normal"))));
         return new WorldCreation(
                 settings,
                 options,

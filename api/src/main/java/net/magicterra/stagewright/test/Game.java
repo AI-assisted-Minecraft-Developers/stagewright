@@ -12,7 +12,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRule;
 import net.minecraft.world.level.Level;
 
 /**
@@ -154,10 +154,7 @@ public interface Game {
      * Set a game rule for the rest of this test; it is put back when the test ends. Needs
      * {@code @ResourceLock(Locks.WORLD_RULES)}, as every override here needs the lock {@link Locks} names for it.
      */
-    void override(GameRules.Key<GameRules.BooleanValue> rule, boolean value);
-
-    /** {@link #override(GameRules.Key, boolean)} for an integer rule. */
-    void override(GameRules.Key<GameRules.IntegerValue> rule, int value);
+    <T> void override(GameRule<T> rule, T value);
 
     /** Set the overworld's time of day for the rest of this test. Needs {@link Locks#WORLD_CLOCK}. */
     void overrideTime(long dayTime);

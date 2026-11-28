@@ -236,13 +236,13 @@ public final class Items {
             for (int i = 0; i < size; i++) {
                 snapshot.add(inventory.getItem(i).copy());
             }
-            int selected = inventory.selected;
+            int selected = inventory.getSelectedSlot();
             // Copied out again on restore, so the snapshot survives being installed.
             return () -> {
                 for (int i = 0; i < size; i++) {
                     inventory.setItem(i, snapshot.get(i).copy());
                 }
-                inventory.selected = selected;
+                inventory.setSelectedSlot(selected);
             };
         });
         game.afterTest(server -> restore.run());
