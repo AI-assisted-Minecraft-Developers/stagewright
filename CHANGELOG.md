@@ -12,6 +12,21 @@ does not control, which is the only level that proves a claim about such code).
 
 ## 2026-11-29
 
+### A Loom run starts from its own classpath and run directory
+
+A Loom that writes a run's classpath into an argument file only as its run task executes left a launch reading that
+file as the classpath, so it started whatever game an earlier run of the same task had left there, or failed where none
+had run; and a Loom that holds the run directory as an absolute directory had the project directory put in front of
+it, so the game started in a directory that did not exist. The launch now leaves that argument file out and writes the
+run's classpath itself, and takes an absolute run directory as it is; a Loom that does neither is unchanged.
+**Compiled**, with the plugin's tests, including one that leaves a stale argument file in place.
+
+### The test engine reads Java 25 test classes
+
+It found tests by reading their class files with ASM 9.7.1, which refuses Java 25's, so a suite compiled for Java 25
+failed in discovery with an `IllegalArgumentException` from `ClassReader`. It uses ASM 9.11.1 now. **Compiled**; the
+26.1 line, where it was found, runs WorldDriver's validation scripts with it.
+
 ### A multi-loader build writes its launch specs on Gradle 9
 
 On Gradle 9, a build with its suites on the root and its runs in loader projects stopped writing the launch specs with
