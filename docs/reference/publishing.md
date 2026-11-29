@@ -53,17 +53,15 @@ plugin it replaces for them.
 
 ### How the loader jars are made
 
-The plugin versions are WorldDriver's: Fabric Loom 1.13, the newest that runs on Gradle 8, and ModDevGradle 2.0.
+The plugin versions are WorldDriver's: Fabric Loom 1.19 and ModDevGradle 2.0. Minecraft 26.1 ships unobfuscated, in
+Mojang names, so nothing is remapped on either loader.
 
-- `:stagewright-api` and `:stagewright-common` compile against vanilla Minecraft in Mojang names, the NeoForm build
-  NeoForge `neoforge_version` is made from (`neoform_version` in `gradle.properties`). Their own jars, in Mojang names,
-  are the `dev` artifacts.
+- `:stagewright-api` and `:stagewright-common` compile against vanilla Minecraft, the NeoForm build NeoForge
+  `neoforge_version` is made from (`neoform_version` in `gradle.properties`). Their own jars are both the plain and the
+  `dev` artifacts.
 - Each loader puts those two jars, and a relocated SnakeYAML, into its own jar with Shadow, merging the
-  `META-INF/services` files. On Fabric, Loom then remaps the whole jar to intermediary names and nests the JUnit
-  Platform jars (`META-INF/jars/`); the Mixin names are rewritten as the jar is remapped, so it carries no refmap. On
-  NeoForge nothing is remapped, and the JUnit Platform jars are nested with `jarJar` (`META-INF/jarjar/`).
-- The plain `mc_stagewright-api` and `mc_stagewright-common` artifacts are the `dev` jars remapped to intermediary by
-  `:stagewright-fabric`, the project that has Loom's mappings.
+  `META-INF/services` files. On Fabric, Loom nests the JUnit Platform jars (`META-INF/jars/`); the Mixins need no refmap.
+  On NeoForge the JUnit Platform jars are nested with `jarJar` (`META-INF/jarjar/`).
 
 ## Where builds are published
 
@@ -89,14 +87,14 @@ that is where a consumer finds it, with `mavenLocal()` listed first in both bloc
 ## Versions
 
 One version, for every artifact: `<base>-alpha.<n>+<minecraft>`, such as
-`0.1.0-alpha.42+1.21.1`.
+`0.1.0-alpha.42+26.1.2`.
 
 - `<base>` is `mod_base_version` from `gradle.properties`.
 - `<n>` is the CI run number, taken from `BUILD_NUMBER`. Run numbers start at 1, which leaves `0` to the builds
   published by hand (see below). A value that is not a whole number without leading zeros stops the build.
 - `<minecraft>` is `minecraft_version` from `gradle.properties`.
 
-A build without `BUILD_NUMBER` is `0.1.0-snapshot+1.21.1`, which the Nexus publishing tasks refuse. The engine, the
+A build without `BUILD_NUMBER` is `0.1.0-snapshot+26.1.2`, which the Nexus publishing tasks refuse. The engine, the
 Gradle plugin and the command-line runner carry the Minecraft version too, although nothing in them depends on it:
 builds of the three are only ever used together.
 
@@ -121,7 +119,7 @@ Group is `net.magicterra` throughout.
 |---|---|---|---|
 | `mc_stagewright-api` | The test API (`net.magicterra.stagewright.test`: `Game`, `Plot`, `Bot`, `Scene`, …) and the capability layer (`net.magicterra.stagewright.capability`). What a test author compiles against. | plain, `sources`, `dev` | `worlddriver-api:dev`, compile scope |
 | `mc_stagewright-common` | The runtime: the in-game JUnit run, the script and YAML tests, the `mc.test.*` methods. Not consumed directly. | plain, `sources`, `dev` | none |
-| `mc_stagewright-fabric` | The loader mod jar, bundling api and common, and nesting the JUnit Platform the game runs. `dev` is this module's own classes in Mojang names; `dev-shadow`, the bundled jar before it is remapped. | plain, `sources`, `dev`, `dev-shadow` | none |
+| `mc_stagewright-fabric` | The loader mod jar, bundling api and common, and nesting the JUnit Platform the game runs. `dev` is this module's own classes; `dev-shadow`, the same file as the plain jar, since nothing is remapped. | plain, `sources`, `dev`, `dev-shadow` | none |
 | `mc_stagewright-neoforge` | The same for NeoForge. Nothing is remapped, so `dev-shadow` is the plain jar again. | plain, `sources`, `dev`, `dev-shadow` | none |
 | `stagewright-engine` | Run-directory rules, display checks and the supervisor, shared by the plugin, the test engine and the CLI. No Minecraft, no Gradle API, no third-party dependencies. | plain, `sources` | none |
 | `stagewright-agent` | The `-javaagent` a supervised game is started with. JDK only. See [the protocol](supervision-protocol.md). | plain, `sources` | none |
@@ -138,12 +136,12 @@ The build logic is in `build-logic/`, a build the root includes in its `pluginMa
 with that id: `stagewright.version` (the version every artifact carries), `stagewright.license` (the terms above),
 `stagewright.nexus` (the repository CI publishes to) and `stagewright.lint` (formatting and static checks). Every
 module applies `stagewright.module` (version, license, lint, Nexus), and the four Minecraft-side ones also
-`stagewright.mod` after their loader plugin (archive names, repositories, Java 21 and the publication described below).
+`stagewright.mod` after their loader plugin (archive names, repositories, Java 25 and the publication described below).
 
 ### Why the Minecraft-facing POMs declare (almost) nothing
 
-A mod jar nests its runtime dependencies through Jar-in-Jar and is remapped and self-contained. A POM that re-declared
-them would hand a consumer a second, unremapped copy of classes the jar already carries, so every module of the root
+A mod jar nests its runtime dependencies through Jar-in-Jar and is self-contained. A POM that re-declared them would
+hand a consumer a second copy of classes the jar already carries, so every module of the root
 build publishes a POM stripped of its `<dependency>` entries, and Gradle module metadata is disabled for them as well —
 a Gradle consumer prefers `.module` over the POM, and its `runtimeElements` variant would leak exactly what the POM
 strips.
@@ -162,30 +160,12 @@ build tool has to resolve.
 
 ## The plain artifact and the development-mappings artifact
 
-Every Minecraft-facing module publishes two jars under one coordinate: the plain artifact and the same module with the
-`dev` classifier. **Which one you need depends on whether you are compiling or running, and choosing wrong fails as a
-link error on Minecraft signatures rather than as anything a build tool recognises as a version problem.**
-
-The plain artifact is loom's remapped output. Its Minecraft references are *intermediary* names —
-`net/minecraft/class_1291`. That is correct for shipping and useless for compiling, because a consumer building in a
-development environment resolves against named or Mojang mappings — `net/minecraft/core/BlockPos` — so linking the
-published jar directly fails on every Minecraft-touching signature.
-
-Inside one Gradle build, consumers avoid this with `project(path: ':x', configuration: 'namedElements')`. That
-configuration has no published equivalent, so what is published instead is the artifact it points at: loom already
-builds `build/devlibs/<name>-dev.jar`, and the `dev` classifier stops it being discarded.
-
-So:
-
-- **Compiling tests against the API** — `mc_stagewright-api` with the `dev` classifier, on a plain configuration, not a
-  `mod*` one: loom must *not* remap it, because the development jar is already in the mappings that compile classpath
-  uses.
-- **Putting the framework into a development run** — `mc_stagewright-<loader>` with no classifier, through a `mod*`
-  configuration under loom so that loom *does* remap it. The Gradle plugin does this itself, in its own
-  `modStagewrightTestRuntime` configuration, so the framework reaches the test runs and no other run.
-
-Under ModDevGradle the `-neoforge` jar is already Mojang-mapped, so one coordinate does both jobs and the `dev` caveat
-does not apply. It is a Fabric and loom concern.
+Every Minecraft-facing module publishes the plain artifact and the same module with the `dev` classifier. On Minecraft
+26.1, which ships unobfuscated, both are in Mojang names and nothing is remapped, so either serves for compiling and for
+running. The `dev` classifier stays published because builds written for the 1.21.1 line, where the plain Fabric jar is
+remapped to intermediary names, ask for it by that name: `mc_stagewright-api:dev` for compiling tests, and the plain
+`mc_stagewright-<loader>` for a development run, which the Gradle plugin puts in its own `modStagewrightTestRuntime`
+configuration so that the framework reaches the test runs and no other run.
 
 ## Depending on WorldDriver, and WorldDriver depending on StageWright
 
@@ -193,14 +173,14 @@ StageWright and WorldDriver depend on each other, in opposite directions and at 
 exact version of the other: `worlddriver_version` here, `stagewright_version` in WorldDriver's `gradle.properties`.
 Moving to a newer version is a commit that changes that line. To build against your own local build of the other side
 instead, publish it to `mavenLocal` and pass its version on the command line, as in
-`-Pworlddriver_version=0.1.0-snapshot+1.21.1`. `mavenLocal` is searched before the Nexus.
+`-Pworlddriver_version=0.1.0-snapshot+26.1.2`. `mavenLocal` is searched before the Nexus.
 
 ## Publishing when neither side has published yet
 
 Once both sides have versions in a repository, neither build needs the other's source. This sequence is only needed
 when that is not yet true — the very first versions, a new `<base>` that neither side has published, or a fresh
 machine building both from source. `scripts/build_driver_pair.sh <worlddriver checkout>` runs it into `mavenLocal`, as
-`…-snapshot+1.21.1` with `BUILD_NUMBER` unset, and logs each step under `build/driver-pair-logs`:
+`…-snapshot+26.1.2` with `BUILD_NUMBER` unset, and logs each step under `build/driver-pair-logs`:
 
 1. **StageWright** — the engine, agent, test engine and Gradle plugin (`./gradlew :stagewright-engine:publishToMavenLocal`
    and the same task of the other three). WorldDriver's root build *applies* the plugin, so nothing there configures
@@ -223,26 +203,25 @@ set. CI numbers its runs from 1, so no CI build takes 0. Do not rehearse with `B
 searched before the Nexus on both sides, so a rehearsed `alpha.0` would stand in for the published one on that machine
 from then on.
 
-Publishing one version to `mavenLocal` more than once, which every build without `BUILD_NUMBER` does, does not
-invalidate loom's remapping cache, which is keyed on coordinates rather than on bytes: a build can succeed against a
-previously remapped jar with no error, running code that no longer exists in the source tree. The Gradle plugin deletes
-remapped StageWright and WorldDriver jars older than the jar last published, as it is applied
-([details](../guide/gradle-plugin.md#test-suites-tests--)).
+Publishing one version to `mavenLocal` more than once is what every build without `BUILD_NUMBER` does. On the 1.21.1
+line, where loom remaps, its remapping cache is keyed on coordinates rather than on bytes, and the Gradle plugin deletes
+stale remapped jars as it is applied ([details](../guide/gradle-plugin.md#test-suites-tests--)); on 26.1 nothing is
+remapped, so there is no such cache.
 
 ## Support matrix
 
 | | |
 |---|---|
-| Minecraft | 1.21.1 (range `[1.21.1,1.22)`) |
+| Minecraft | 26.1.2 (range `[26.1.2,26.2)`) |
 | Loaders | Fabric and NeoForge; neither needs the Architectury API |
-| Fabric Loader | the version in `gradle.properties`, range `[0.16,)` |
-| NeoForge | the version in `gradle.properties`, range `[21,)` |
-| Java | 21 |
+| Fabric Loader | the version in `gradle.properties`, range `[0.20,)` |
+| NeoForge | the version in `gradle.properties`, range `[26.1,)` |
+| Java | 25 |
 | WorldDriver | required; from the build `worlddriver_version` names up to the next breaking release |
 
 Both loaders' jar metadata takes the mod id, name, authors, licence, description and every range above from
 `gradle.properties` when the jar is built; `fabric.mod.json` gets the Maven ranges rewritten into Fabric's predicate
-form (`[1.21.1,1.22)` becomes `>=1.21.1 <1.22`).
+form (`[26.1.2,26.2)` becomes `>=26.1.2 <26.2`).
 
 WorldDriver's range is that build up to its next breaking one, which is the next minor while it is `0.x`. Both loaders
 refuse to start without WorldDriver or with a version outside the range: Fabric declares it in `depends`, NeoForge
