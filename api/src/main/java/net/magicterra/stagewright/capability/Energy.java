@@ -27,10 +27,13 @@ public interface Energy {
     /** How much the block can hold. */
     int capacity(BlockPos pos);
 
-    /** Whether the block accepts energy. A generator's output side does not. */
+    /**
+     * Whether the block would accept energy now: one unit is offered and taken back. A full block answers false, as
+     * does a generator's output side.
+     */
     boolean canReceive(BlockPos pos);
 
-    /** Whether the block gives energy out. */
+    /** Whether the block would give energy out now: one unit is drawn and put back. An empty block answers false. */
     boolean canExtract(BlockPos pos);
 
     /** Push energy in; returns how much was accepted. */

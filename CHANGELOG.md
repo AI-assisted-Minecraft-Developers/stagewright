@@ -30,7 +30,8 @@ sees a difference:
 - A recipe's ingredients are items without components, read from its placement information, and an ingredient whose
   tag is empty is an empty cell rather than a barrier.
 - On NeoForge, a block's energy `canReceive` and `canExtract` try one unit without committing, since 26.1's energy
-  handlers have no such query: a full block cannot receive and an empty one cannot extract.
+  handlers have no such query. They answer whether the block would take or give energy now, not whether it is an
+  input or an output: a full block cannot receive and an empty one cannot extract.
 
 **Compiled**, and the JUnit suites of every module pass; no scene has run on 26.1 yet.
 
