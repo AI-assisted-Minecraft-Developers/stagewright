@@ -27,6 +27,7 @@ class RunDirectoryTest {
         assertFalse(properties.contains("online-mode=true"), properties);
         assertTrue(properties.contains("level-seed=5471\n"), properties);
         assertTrue(properties.contains("sync-chunk-writes=false\n"), properties);
+        assertTrue(properties.contains("pause-when-empty-seconds=0\n"), properties);
     }
 
     @Test

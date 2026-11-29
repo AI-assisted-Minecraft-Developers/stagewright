@@ -44,6 +44,13 @@ the game started in a directory that did not exist. The launch now leaves that a
 classpath itself, and takes an absolute run directory as it is. **Green in the self-test suite**: WorldDriver's
 validation scripts start on Fabric 26.1.2 with a 1.21.1 argument file left in place.
 
+### A dedicated server keeps ticking with no player online
+
+26.1's server pauses a minute after its last player leaves, by its `pause-when-empty-seconds` default, and a suite runs
+long stretches of scenes with no bot joined: the server logged "Server empty for 60 seconds, pausing" and the next
+scene never started. Provisioning now puts `pause-when-empty-seconds=0` into `server.properties` beside the other forced
+keys; a server without the setting ignores it. **Green in the engine's tests**; found in WorldDriver's NeoForge suite.
+
 ### The agent outlives a game's recorder listener at shutdown
 
 On Java 25 a flight recorder listener's `Error` reaches whoever changes a recording's state. When the agent closed its

@@ -84,11 +84,16 @@ public final class RunDirectory {
      * scene 120 on NeoForge, whose baseline is the larger. With the flag off the same runs hold under 1 GB throughout
      * and the queue is empty at every sample. Durability is what the flag buys, and a scene's world is deleted before
      * the next one.
+     *
+     * <p>{@code pause-when-empty-seconds=0} keeps a server with no player online ticking. Its default stops the server
+     * a minute after the last player leaves, and a suite runs many scenes with no bot joined, so the scenes after such
+     * a stretch never start. A server older than the setting ignores the key.
      */
     private static void seedOfflineMode(Path properties) {
         force(properties, "online-mode", "false");
         force(properties, "level-seed", FIXED_SEED);
         force(properties, "sync-chunk-writes", "false");
+        force(properties, "pause-when-empty-seconds", "0");
     }
 
     /** Force one server.properties key, leaving every other line exactly as it was. */
