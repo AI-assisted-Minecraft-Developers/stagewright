@@ -67,10 +67,12 @@ The plugin versions are WorldDriver's: Fabric Loom 1.13, the newest that runs on
 
 ## Where builds are published
 
-CI (`.github/workflows/ci.yml`) builds and tests every pull request and every push to `master`, and publishes a push to
-`master` to the Nexus at `https://nexus.gardel.top/repository/maven-releases`, which anyone can read, once its build
-passes. A `master` run still queued when a newer push arrives is cancelled, so that push is never published under a
-number of its own. A consumer adds the Nexus to both its `repositories` and its `pluginManagement { repositories }`,
+CI (`.github/workflows/ci.yml`) builds and tests every pull request and every push to `master` or to a Minecraft
+version's branch, such as `26.1`, and publishes such a push to the Nexus at
+`https://nexus.gardel.top/repository/maven-releases`, which anyone can read, once its build passes. `master` builds for
+Minecraft 1.21.1 and each version branch for its own Minecraft, so the two are told apart by the `+<minecraft>` at the
+end of the version; the alpha number is the run's, counted across every branch. A run still queued when a newer push
+to its branch arrives is cancelled, so that push is never published under a number of its own. A consumer adds the Nexus to both its `repositories` and its `pluginManagement { repositories }`,
 limited to this project's groups so that Gradle does not look there for anything else:
 
 ```groovy
