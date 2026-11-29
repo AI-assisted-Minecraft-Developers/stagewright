@@ -81,7 +81,7 @@ NESTED_LIBRARIES = [
 
 # A task name given without a project runs in every project that has it.
 BUILD_COMMANDS = [
-    ['./gradlew', '--console=plain', 'jar', 'sourcesJar', 'remapJar', 'remapSourcesJar', 'shadowJar', 'engineJar',
+    ['./gradlew', '--console=plain', 'jar', 'sourcesJar', 'shadowJar', 'engineJar',
      'generatePomFileForMavenJavaPublication', 'generatePomFileForPluginMavenPublication',
      'generatePomFileForMcStageWrightPluginMarkerMavenPublication'],
 ]
