@@ -120,8 +120,23 @@ final class ThreadOrigins {
                 return false;
             }
         }
-        stream.close();
+        close();
         return true;
+    }
+
+    /**
+     * Close the stream, and survive another recorder listener failing while it is told.
+     *
+     * <p>Java 25 shields a recording's state change only from a listener's {@code RuntimeException}. A game whose
+     * module loader is already closed has a listener that throws {@code NoClassDefFoundError}, and uncaught here that
+     * error ends the agent's thread: no more heartbeats, and no ending the JVM after the grace period.
+     */
+    void close() {
+        try {
+            stream.close();
+        } catch (LinkageError listenerFailed) {
+            // The game's listener, not this agent's: the stream itself has stopped.
+        }
     }
 
     /** Whether a thread keeps the JVM up: non-daemon, alive, and neither the JVM's own waiter nor a recorder reader. */

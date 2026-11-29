@@ -43,6 +43,14 @@ the game started in a directory that did not exist. The launch now leaves that a
 classpath itself, and takes an absolute run directory as it is. **Green in the self-test suite**: WorldDriver's
 validation scripts start on Fabric 26.1.2 with a 1.21.1 argument file left in place.
 
+### The agent outlives a game's recorder listener at shutdown
+
+On Java 25 a flight recorder listener's `Error` reaches whoever changes a recording's state. When the agent closed its
+thread recorder after NeoForge had closed the game's module loader, Minecraft's listener threw `NoClassDefFoundError`
+and ended the agent's thread, so it sent no more heartbeats and no longer ended a game that outstayed its grace period.
+The agent now closes the recorder past such an error. **Green in the agent's tests**, against a listener that throws as
+Minecraft's does.
+
 ### The test engine reads Java 25 test classes
 
 It found tests by reading their class files with ASM 9.7.1, which refuses Java 25's, so a suite built for Minecraft
