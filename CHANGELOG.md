@@ -51,6 +51,11 @@ and ended the agent's thread, so it sent no more heartbeats and no longer ended 
 The agent now closes the recorder past such an error. **Green in the agent's tests**, against a listener that throws as
 Minecraft's does.
 
+### The CLI bundles the Fabric mod jar
+
+On 26.1 the Fabric module's `runtimeElements` is its own classes, as NeoForge's is, and the CLI took that for the mod;
+it takes the Shadow jar for both loaders now. **Green in the CLI's tests.**
+
 ### The test engine reads Java 25 test classes
 
 It found tests by reading their class files with ASM 9.7.1, which refuses Java 25's, so a suite built for Minecraft
