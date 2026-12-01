@@ -10,6 +10,17 @@ does not control, which is the only level that proves a claim about such code).
 
 ---
 
+## 2026-12-02
+
+### The connection to a joined client or a peer sends WorldDriver's token
+
+WorldDriver is to ask every RPC connection for the token it writes to `worlddriver.token` beside its port files, and
+to refuse the upgrade of one that sends none. A test's `Client`, on a dedicated server with a client joined, and
+`t.peer(name)` now read that file from the directory they read `worlddriver-rpc.port` from and send its content as
+`Authorization: Bearer <token>` on the handshake. Where there is no token file, as with a WorldDriver older than the
+token, they connect without one, as before. **Compiled**, with a unit test of the handshake with and without the file;
+no WorldDriver that asks for the token has run against it yet.
+
 ## 2026-11-29
 
 ### StageWright runs on Minecraft 26.1.2

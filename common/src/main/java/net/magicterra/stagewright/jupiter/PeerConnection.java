@@ -154,14 +154,12 @@ final class PeerConnection implements CloseableResource {
 
     /** One try at a connection to a peer that serves; a peer that could not load its scripts never will. */
     private static Attempt attempt(String peer, Path dir, String log) {
-        Path portFile = dir.resolve("worlddriver-rpc.port");
-        if (!Files.isRegularFile(portFile)) {
+        if (!Files.isRegularFile(dir.resolve(StageWrightRpc.PORT_FILE))) {
             return Attempt.not("it wrote no port file in " + dir);
         }
         StageWrightRpc rpc;
         try {
-            rpc = StageWrightRpc.connect(
-                    "ws://127.0.0.1:" + Files.readString(portFile).trim() + "/rpc", CONNECT_MS);
+            rpc = StageWrightRpc.connectTo(dir, CONNECT_MS);
         } catch (IOException | RuntimeException e) {
             return Attempt.not(String.valueOf(e.getMessage()));
         }

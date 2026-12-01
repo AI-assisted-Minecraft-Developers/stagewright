@@ -4,9 +4,13 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -44,6 +48,12 @@ public final class StageWrightRpc implements AutoCloseable {
 
     private static final String CODE = "code";
 
+    /** Where a WorldDriver game writes its RPC port, in its working directory. */
+    static final String PORT_FILE = "worlddriver-rpc.port";
+
+    /** Where a WorldDriver game writes the token its RPC and MCP servers ask for, beside its port files. */
+    static final String TOKEN_FILE = "worlddriver.token";
+
     private final HttpClient httpClient;
 
     private final WebSocket webSocket;
@@ -64,23 +74,54 @@ public final class StageWrightRpc implements AutoCloseable {
     }
 
     /**
+     * Connect to the WorldDriver whose working directory is {@code dir}: on the port it wrote to {@value #PORT_FILE}
+     * there, with the token it wrote to {@value #TOKEN_FILE} beside it, or with none where it wrote no token file, as a
+     * WorldDriver older than the token does not. Throws {@link IOException} if either file cannot be read.
+     */
+    static StageWrightRpc connectTo(Path dir, long connectTimeoutMs) throws IOException {
+        // The port first: WorldDriver writes its token before its port files, so a port read means a token written.
+        String port = Files.readString(dir.resolve(PORT_FILE)).trim();
+        return connect("ws://127.0.0.1:" + port + "/rpc", token(dir), connectTimeoutMs);
+    }
+
+    /** The token WorldDriver wrote in {@code dir}, or null where it wrote none. */
+    static String token(Path dir) throws IOException {
+        try {
+            String token = Files.readString(dir.resolve(TOKEN_FILE)).trim();
+            return token.isEmpty() ? null : token;
+        } catch (NoSuchFileException e) {
+            return null;
+        }
+    }
+
+    /**
      * Connect to {@code wsUri} (e.g. {@code ws://127.0.0.1:39801/rpc}), completing the websocket handshake before
      * returning. Throws {@link StageWrightTransportException} if the connection cannot be established within
      * {@code connectTimeoutMs}.
      */
+    public static StageWrightRpc connect(String wsUri, long connectTimeoutMs) {
+        return connect(wsUri, null, connectTimeoutMs);
+    }
+
+    /**
+     * As {@link #connect(String, long)}, sending {@code token} as {@code Authorization: Bearer <token>} on the
+     * handshake when it is not null.
+     */
     // The client is shut down here on any failed attempt and otherwise owned by the returned rpc.
     @SuppressWarnings("PMD.CloseResource")
-    public static StageWrightRpc connect(String wsUri, long connectTimeoutMs) {
+    public static StageWrightRpc connect(String wsUri, String token, long connectTimeoutMs) {
         HttpClient client = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(connectTimeoutMs))
                 .build();
         Reader reader = new Reader();
         boolean connected = false;
         try {
-            WebSocket ws = client.newWebSocketBuilder()
-                    .connectTimeout(Duration.ofMillis(connectTimeoutMs))
-                    .buildAsync(URI.create(wsUri), reader)
-                    .get(connectTimeoutMs, TimeUnit.MILLISECONDS);
+            WebSocket.Builder builder =
+                    client.newWebSocketBuilder().connectTimeout(Duration.ofMillis(connectTimeoutMs));
+            if (token != null) {
+                builder.header("Authorization", "Bearer " + token);
+            }
+            WebSocket ws = builder.buildAsync(URI.create(wsUri), reader).get(connectTimeoutMs, TimeUnit.MILLISECONDS);
             StageWrightRpc rpc = new StageWrightRpc(client, ws, reader);
             connected = true;
             return rpc;

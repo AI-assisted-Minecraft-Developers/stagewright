@@ -450,7 +450,9 @@ leased on the peer is given back when the test ends. A step that throws fails th
 message, its stack and where the peer logs; an assertion is still an assertion there, and anything else can be caught.
 The peer has its own player data: a bot that logs out of the game and joins the peer by the same name is the same UUID
 there, with whatever the peer saved for it. Nothing stops one name being online on both at once. The first
-`t.peer(name)` of a run waits for the peer to come up, up to fifteen minutes.
+`t.peer(name)` of a run waits for the peer to come up, up to fifteen minutes. The game reaches a peer, as it does a
+joined client, on the RPC port its WorldDriver writes in its directory, sending the token WorldDriver writes beside it,
+`worlddriver.token`, where there is one.
 
 A script runs on a test thread, so two `t.call`s may land in different ticks. `t.onServer(fn)` runs `fn` on the server
 thread as one task and answers what it returns; the `t.call`, `t.step` and `t.check` it makes run there and then, all
