@@ -4,7 +4,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -65,14 +64,12 @@ final class ClientConnection {
                     + " no Client to inject: give the test @Requires(CLIENT)");
         }
         if (remote == null) {
-            Path portFile = Path.of(dir, "worlddriver-rpc.port");
-            String port;
             try {
-                port = Files.readString(portFile).trim();
+                rpc = StageWrightRpc.connectTo(Path.of(dir), CONNECT_MS);
             } catch (IOException e) {
-                throw new ParameterResolutionException("the client wrote no " + portFile + ": " + e, e);
+                throw new ParameterResolutionException(
+                        "the client's port or token file in " + dir + " could not be read: " + e, e);
             }
-            rpc = StageWrightRpc.connect("ws://127.0.0.1:" + port + "/rpc", CONNECT_MS);
             remote = forwarding(rpc, game.registry());
             remoteByName = passThrough(rpc);
         }

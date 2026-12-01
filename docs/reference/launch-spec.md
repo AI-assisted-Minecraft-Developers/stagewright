@@ -77,7 +77,7 @@ that a `-D` here overrides the run's and the JVM rather than a launcher reads it
 | `-Dstagewright.junit.round=<n>` | which round of the scene this game runs, from 0: the tests that run after the game has restarted on the same world are in later rounds ([test engine](../design/test-engine.md#tests-after-a-restart)) |
 | `-Dstagewright.junit.exitWhenDone=true` | the game ends itself once its run is over |
 | `-Dstagewright.scene.world=<json>` | the part of the scene's world set once it has loaded ([scene file](scene-file.md)) |
-| `-Dstagewright.companion.dir=<dir>` | only with a companion: its working directory, where its WorldDriver writes `worlddriver-rpc.port`, so a test's `Client` can reach it |
+| `-Dstagewright.companion.dir=<dir>` | only with a companion: its working directory, where its WorldDriver writes `worlddriver-rpc.port`, so a test's `Client` can reach it, and `worlddriver.token`, which StageWright sends as `Authorization: Bearer <token>` when it connects; a WorldDriver that writes no token file is connected to without one |
 
 Before starting the primary, the engine also writes the scene's creation settings into `server.properties` in its
 working directory, the scene's own copy.
