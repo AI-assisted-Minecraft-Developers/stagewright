@@ -28,8 +28,9 @@ WorldDriver is to ask every RPC connection for the token it writes to `worlddriv
 to refuse the upgrade of one that sends none. A test's `Client`, on a dedicated server with a client joined, and
 `t.peer(name)` now read that file from the directory they read `worlddriver-rpc.port` from and send its content as
 `Authorization: Bearer <token>` on the handshake. Where there is no token file, as with a WorldDriver older than the
-token, they connect without one, as before. **Green in the self-test suite**: WorldDriver's full suites, with a
-WorldDriver that asks for the token, on both loaders.
+token, they connect without one, as before. A peer that refuses the token it wrote, or whose token file this process
+may not read, fails `t.peer(name)` at once rather than being waited for as one not yet up. **Green in the self-test
+suite**: WorldDriver's full suites, with a WorldDriver that asks for the token, on both loaders.
 
 ## 2026-11-29
 

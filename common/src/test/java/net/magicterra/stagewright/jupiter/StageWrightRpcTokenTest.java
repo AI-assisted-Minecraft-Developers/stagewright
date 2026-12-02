@@ -1,8 +1,10 @@
 package net.magicterra.stagewright.jupiter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -54,8 +56,13 @@ class StageWrightRpcTokenTest {
     @Test
     void theTokenBesideThePortFileGoesOnTheHandshake() throws IOException {
         Files.writeString(dir.resolve(StageWrightRpc.TOKEN_FILE), "s3cret\n");
-        assertThrows(StageWrightTransportException.class, () -> StageWrightRpc.connectTo(dir, CONNECT_MS));
+        StageWrightTransportException refused =
+                assertThrows(StageWrightTransportException.class, () -> StageWrightRpc.connectTo(dir, CONNECT_MS));
         assertEquals(List.of("Bearer s3cret"), authorizations);
+        assertTrue(StageWrightRpc.refusedUnauthorized(refused), "a 401 reads as a refused token");
+        assertFalse(
+                StageWrightRpc.refusedUnauthorized(new StageWrightTransportException("<connect>", "timed out")),
+                "a handshake that timed out is not a refusal");
     }
 
     @Test
