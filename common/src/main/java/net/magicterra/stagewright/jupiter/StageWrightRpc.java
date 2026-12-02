@@ -1,5 +1,7 @@
 package net.magicterra.stagewright.jupiter;
 
+import static java.net.HttpURLConnection.HTTP_UNAUTHORIZED;
+
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -8,6 +10,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
+import java.net.http.WebSocketHandshakeException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -79,9 +82,20 @@ public final class StageWrightRpc implements AutoCloseable {
      * WorldDriver older than the token does not. Throws {@link IOException} if either file cannot be read.
      */
     static StageWrightRpc connectTo(Path dir, long connectTimeoutMs) throws IOException {
-        // The port first: WorldDriver writes its token before its port files, so a port read means a token written.
+        // The port first: WorldDriver writes its token before it listens, so a port that answers had its token written.
+        // A port file an earlier launch left can be read sooner than that; a handshake refused then is retried.
         String port = Files.readString(dir.resolve(PORT_FILE)).trim();
         return connect("ws://127.0.0.1:" + port + "/rpc", token(dir), connectTimeoutMs);
+    }
+
+    /** Whether {@code e} is a handshake the server refused as unauthorized: a missing or wrong token. */
+    static boolean refusedUnauthorized(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof WebSocketHandshakeException h && h.getResponse().statusCode() == HTTP_UNAUTHORIZED) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The token WorldDriver wrote in {@code dir}, or null where it wrote none. */

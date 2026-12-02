@@ -7,6 +7,7 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -53,6 +54,8 @@ final class PeerConnection implements CloseableResource {
 
     /** How a message names the peer, its name and a closing quote following. */
     private static final String PEER = "peer '";
+
+    private static final String ITS_LOG = "; its log is ";
 
     /** What a peer's {@code t} takes a function for, which cannot be sent: each says what to use instead. */
     private static final Set<String> TAKES_A_FUNCTION = Set.of("onServer", "settle", "afterTest", "perf", WAIT_UNTIL);
@@ -133,7 +136,7 @@ final class PeerConnection implements CloseableResource {
             }
             if (System.nanoTime() - deadline > 0) {
                 throw new IllegalStateException(PEER + peer + "' did not come up in "
-                        + TimeUnit.MILLISECONDS.toMinutes(READY_MS) + " minutes: " + attempt.why() + "; its log is "
+                        + TimeUnit.MILLISECONDS.toMinutes(READY_MS) + " minutes: " + attempt.why() + ITS_LOG
                         + log);
             }
             try {
@@ -160,7 +163,17 @@ final class PeerConnection implements CloseableResource {
         StageWrightRpc rpc;
         try {
             rpc = StageWrightRpc.connectTo(dir, CONNECT_MS);
+        } catch (AccessDeniedException e) {
+            // Its token file is owner-only: a peer run by another user stays unreadable however long it is waited for.
+            throw new IllegalStateException(
+                    PEER + peer + "' wrote a token file this process may not read: " + e.getFile() + ITS_LOG + log, e);
         } catch (IOException | RuntimeException e) {
+            if (StageWrightRpc.refusedUnauthorized(e) && hasToken(dir)) {
+                throw new IllegalStateException(
+                        PEER + peer + "' refused the token in " + dir.resolve(StageWrightRpc.TOKEN_FILE) + ITS_LOG
+                                + log,
+                        e);
+            }
             return Attempt.not(String.valueOf(e.getMessage()));
         }
         if (READY.contains(peer)) {
@@ -181,10 +194,19 @@ final class PeerConnection implements CloseableResource {
         if (!errors.isEmpty()) {
             rpc.close();
             throw new IllegalStateException(
-                    PEER + peer + "' could not load the scene's scripts: " + errors + "; its log is " + log);
+                    PEER + peer + "' could not load the scene's scripts: " + errors + ITS_LOG + log);
         }
         READY.add(peer);
         return new Attempt(rpc, null);
+    }
+
+    /** Whether the peer has written its token: a refusal before that is the race of a stale port file, retried. */
+    private static boolean hasToken(Path dir) {
+        try {
+            return StageWrightRpc.token(dir) != null;
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     /** The {@code value} of an answer, or null when the peer refused the call. */
@@ -216,7 +238,7 @@ final class PeerConnection implements CloseableResource {
         JsonObject envelope = rpc.envelope(PeerServing.METHOD, params, CALL_MS);
         if (envelope.get("error") != null) {
             throw new IllegalStateException(
-                    PEER + peer + "' refused " + op + ": " + envelope.get("error") + "; its log is " + log);
+                    PEER + peer + "' refused " + op + ": " + envelope.get("error") + ITS_LOG + log);
         }
         JsonElement value = envelope.getAsJsonObject("result").get("value");
         if (value instanceof JsonObject o && o.get("error") instanceof JsonObject error) {
