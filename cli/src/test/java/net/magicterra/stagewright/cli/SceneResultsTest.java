@@ -214,6 +214,41 @@ class SceneResultsTest {
     }
 
     @Test
+    void aFileThatFailsToLoadFailsItsScene() {
+        EngineDescriptor engine = new EngineDescriptor(ENGINE, "StageWright");
+        TestDescriptor mms = node(ENGINE.append("scene", "mms"), false);
+        engine.addChild(mms);
+        TestDescriptor loaded = node(test("mms", "a"), true);
+        mms.addChild(loaded);
+        TestDescriptor broken = node(ENGINE.append("scene", "mms").append("script", "stagewright/tests/b.js"), false);
+        mms.addChild(broken);
+        // A file with tests whose run was cut short: its unrun test is closed out as failed, then the file is.
+        UniqueId cutId = ENGINE.append("scene", "mms").append("script", "stagewright/tests/c.js");
+        TestDescriptor cut = node(cutId, false);
+        TestDescriptor unrun = node(cutId.append("test", "d"), true);
+        cut.addChild(unrun);
+        mms.addChild(cut);
+
+        List<String> lines = new ArrayList<>();
+        SceneResults results = new SceneResults(lines::add);
+        results.testPlanExecutionStarted(plan(engine));
+        results.executionStarted(TestIdentifier.from(mms));
+        results.executionFinished(TestIdentifier.from(loaded), TestExecutionResult.successful());
+        results.executionFinished(
+                TestIdentifier.from(broken),
+                TestExecutionResult.failed(new IllegalStateException("TypeError: redeclaration of var x\nat 3")));
+        results.executionFinished(
+                TestIdentifier.from(unrun), TestExecutionResult.failed(new AssertionError("the game ended")));
+        results.executionFinished(
+                TestIdentifier.from(cut), TestExecutionResult.failed(new AssertionError("not every test in it ran")));
+        results.executionFinished(TestIdentifier.from(mms), TestExecutionResult.successful());
+
+        assertEquals(2, lines.size(), lines.toString());
+        assertEquals("scene mms: stagewright/tests/b.js failed: TypeError: redeclaration of var x", lines.get(0));
+        assertTrue(lines.get(1).startsWith("scene mms failed: 3 tests, 1 passed, 2 failed, in "), lines.get(1));
+    }
+
+    @Test
     void aFailedSceneSaysWhatFailedFirst() {
         String line = SceneResults.summary(
                 "mms",

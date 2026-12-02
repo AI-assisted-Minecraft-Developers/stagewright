@@ -10,6 +10,16 @@ does not control, which is the only level that proves a claim about such code).
 
 ---
 
+## 2026-12-03
+
+### The CLI's scene line counts a file that did not load
+
+A test file that failed on its own, such as a script Rhino refused to load, was counted as a failure in the JUnit XML
+and in the exit code, but the CLI's line for its scene counted only the tests that ran, so it still read `passed` and
+the file's tests were not mentioned. That file now counts as one failed test of its scene, and the CLI prints a line
+naming it with the first line of its error (`scene mms: stagewright/tests/b.js failed: TypeError: …`). The Gradle
+plugin's line already counted it. **Compiled**, with the CLI's tests.
+
 ## 2026-12-02
 
 ### The connection to a joined client or a peer sends WorldDriver's token

@@ -9,7 +9,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -137,7 +136,25 @@ final class SceneResults implements TestExecutionListener {
             }
         } else if (isScene(id)) {
             log.accept(summary(scene, c, result));
+        } else if (result.getStatus() == TestExecutionResult.Status.FAILED && !hasTests(id)) {
+            // A class or file that failed with no tests under it, as one that does not load: nothing else in the scene
+            // says so, and JUnit's XML counts it as one failure. One with tests has had each unrun test closed out as
+            // failed already, so counting it too would count that failure twice.
+            synchronized (c) {
+                c.failed++;
+            }
+            log.accept("scene " + scene + ": " + id.getDisplayName() + " failed: " + firstLine(result));
         }
+    }
+
+    private boolean hasTests(TestIdentifier id) {
+        return plan != null && plan.getDescendants(id).stream().anyMatch(TestIdentifier::isTest);
+    }
+
+    private static String firstLine(TestExecutionResult result) {
+        return result.getThrowable()
+                .map(t -> String.valueOf(t.getMessage()).lines().findFirst().orElse(""))
+                .orElse("");
     }
 
     static String summary(String scene, Counts c, TestExecutionResult result) {
@@ -162,10 +179,9 @@ final class SceneResults implements TestExecutionListener {
                         .setScale(1, RoundingMode.HALF_UP)
                         .toPlainString())
                 .append(" s");
-        Optional<Throwable> why = result.getThrowable();
-        if (result.getStatus() != TestExecutionResult.Status.SUCCESSFUL && why.isPresent()) {
-            String message = String.valueOf(why.get().getMessage());
-            line.append(" — ").append(message.lines().findFirst().orElse(""));
+        if (result.getStatus() != TestExecutionResult.Status.SUCCESSFUL
+                && result.getThrowable().isPresent()) {
+            line.append(" — ").append(firstLine(result));
         }
         return line.toString();
     }
